@@ -731,7 +731,9 @@ $('#csvBtn').onclick = () => {
     const v = votes(p);
     rows.push([`${DB[p.db].pre}-${p.id}`, DB[p.db].long, p.lat, p.lng, p.continent, p.country, p.adm1, p.adm2, p.source, p.survey, p.reported ?? '', p.cons, v.working, v.broken, v.unsafe, p.served ?? '']);
   }
-  const csv = rows.map(r => r.map(x => `"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n');
+  // neutralise spreadsheet formulas in free text (names come from OpenStreetMap and users); numbers stay numeric
+  const cell = x => { let s = String(x); if (typeof x === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g,'""')}"`; };
+  const csv = rows.map(r => r.map(cell).join(',')).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
   a.download = `taptrack-${(F.country || F.cont || 'world').toLowerCase().replace(/\W+/g,'-')}.csv`; a.click();
