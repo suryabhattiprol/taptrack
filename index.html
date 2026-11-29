@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TapTrack</title>
+<meta name="description" content="TapTrack is a community map of water points. Anyone can report whether a well, tap or fountain is working, broken or unsafe, so repairs happen faster. Built for UN SDG 6: Clean Water and Sanitation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3C16 3 6 14 6 20a10 10 0 0 0 20 0C26 14 16 3 16 3z' fill='%230e7490'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#f4f7f8; --panel:#ffffff; --ink:#0f1f26; --muted:#5b6b73; --line:#e2e8eb;
+  --brand:#0e7490; --brand-ink:#ffffff; --brand-soft:#e0f2f6;
+  --ok:#15803d; --bad:#dc2626; --warn:#d97706; --unk:#64748b;
+  --ok-soft:#dcfce7; --bad-soft:#fee2e2; --warn-soft:#fef3c7; --unk-soft:#f1f5f9;
+  --shadow:0 1px 2px rgba(15,31,38,.06),0 4px 16px rgba(15,31,38,.06);
+  --radius:12px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0b1418; --panel:#111d22; --ink:#e6eef1; --muted:#93a4ab; --line:#22333a;
+    --brand:#22a6c4; --brand-ink:#04161c; --brand-soft:#0f2e37;
+    --ok-soft:#0f2a1a; --bad-soft:#2f1414; --warn-soft:#2e2210; --unk-soft:#1a262b;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 16px rgba(0,0,0,.3);
+  }
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,-apple-system,sans-serif;display:flex;flex-direction:column}
+button{font:inherit;cursor:pointer}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);z-index:1001}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px;letter-spacing:-.01em}
+.logo svg{width:24px;height:24px}
+.sdg{font-size:12px;font-weight:600;color:#fff;background:#26bde2;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.spacer{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 12px;border-radius:8px;font-weight:500;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--brand)}
+.btn.primary{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+.btn.primary.active{box-shadow:0 0 0 3px var(--brand-soft)}
+.btn.small{padding:5px 9px;font-size:13px}
+main{flex:1;display:flex;min-height:0}
+aside{width:360px;flex:none;background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+#map{flex:1;min-height:0}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 8px;font-weight:600}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--bg);border-radius:10px;padding:10px 12px}
+.stat .v{font-size:22px;font-weight:700;letter-spacing:-.02em}
+.stat .l{font-size:12px;color:var(--muted)}
+.bar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--line);margin-top:10px}
+.bar span{display:block;height:100%}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:4px 10px;border-radius:999px;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.chip[aria-pressed="false"]{opacity:.45}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+select,input,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+textarea{resize:vertical;min-height:60px}
+.list{display:flex;flex-direction:column;gap:6px}
+.item{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:10px;background:var(--bg);border:1px solid transparent;cursor:pointer;text-align:left;width:100%;color:var(--ink)}
+.item:hover{border-color:var(--brand)}
+.item .name{font-weight:600}
+.item .sub{font-size:12px;color:var(--muted)}
+.item .days{margin-left:auto;font-weight:700;font-size:13px;white-space:nowrap}
+.empty{color:var(--muted);font-size:13px}
+.foot{font-size:12px;color:var(--muted);margin-top:auto}
+.foot a{color:var(--brand)}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px}
+.b-working{background:var(--ok-soft);color:var(--ok)}
+.b-broken{background:var(--bad-soft);color:var(--bad)}
+.b-unsafe{background:var(--warn-soft);color:var(--warn)}
+.b-unknown{background:var(--unk-soft);color:var(--unk)}
+/* popup */
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
+.leaflet-popup-content{margin:14px 16px;min-width:240px;font:14px/1.45 Inter,system-ui,sans-serif}
+.pp h3{margin:0 0 2px;font-size:16px}
+.pp .meta{color:var(--muted);font-size:12px;margin-bottom:8px}
+.pp .report{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+.pp .report button{border:1px solid var(--line);border-radius:8px;padding:6px 4px;font-size:12px;font-weight:600;background:var(--panel);color:var(--ink)}
+.pp .report button:hover{border-color:var(--brand)}
+.pp input{font-size:13px;padding:6px 8px}
+.tl{list-style:none;padding:0;margin:8px 0 0;max-height:140px;overflow:auto;border-top:1px solid var(--line)}
+.tl li{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:12px}
+.tl .when{color:var(--muted);margin-left:auto;white-space:nowrap}
+.pin{width:22px;height:22px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.pin.pulse{animation:pulse 1.6s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}70%{box-shadow:0 0 0 12px rgba(220,38,38,0)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}
+/* modal */
+dialog{border:none;border-radius:16px;padding:0;background:var(--panel);color:var(--ink);box-shadow:var(--shadow);width:min(520px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(5,15,20,.45)}
+.dlg{padding:20px;display:flex;flex-direction:column;gap:12px}
+.dlg h3{margin:0;font-size:18px}
+.dlg p{margin:0;color:var(--muted)}
+.row{display:flex;gap:8px;justify-content:flex-end}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:500}
+.hint{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:1000;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:999px;font-weight:500;display:none;box-shadow:var(--shadow)}
+.mapwrap{flex:1;position:relative;display:flex}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:2000;transition:.25s}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.hide-sm{}
+@media (max-width:760px){
+  main{flex-direction:column-reverse}
+  aside{width:100%;height:45%;border-right:none;border-top:1px solid var(--line)}
+  .mapwrap{height:55%;flex:none}
+  .hide-sm{display:none}
+  header{gap:8px;padding:10px 12px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3C16 3 6 14 6 20a10 10 0 0 0 20 0C26 14 16 3 16 3z" fill="#0e7490"/><path d="M11 20a5 5 0 0 0 5 5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+    TapTrack
+  </div>
+  <span class="sdg hide-sm" title="UN Sustainable Development Goal 6">SDG 6 · Clean Water</span>
+  <div class="spacer"></div>
+  <button class="btn small" id="locateBtn" title="Center the map on your location">◎ <span class="hide-sm">Near me</span></button>
+  <button class="btn small" id="aboutBtn">About</button>
+  <button class="btn primary" id="addBtn" style="white-space:nowrap">+ Add<span class="hide-sm">&nbsp;water point</span></button>
+</header>
+
+<main>
+  <aside>
+    <section>
+      <h2>In view now</h2>
+      <div class="stats">
+        <div class="stat"><div class="v" id="sTotal">0</div><div class="l">water points</div></div>
+        <div class="stat"><div class="v" id="sWorking">0%</div><div class="l">working</div></div>
+        <div class="stat"><div class="v" id="sDown" style="color:var(--bad)">0</div><div class="l">broken or unsafe</div></div>
+        <div class="stat"><div class="v" id="sPeople">0</div><div class="l">people affected (est.)</div></div>
+      </div>
+      <div class="bar" id="sBar" aria-hidden="true"></div>
+    </section>
+
+    <section>
+      <h2>Filter by status</h2>
+      <div class="chips" id="statusChips"></div>
+    </section>
+
+    <section>
+      <h2>Filter by type</h2>
+      <select id="typeFilter"><option value="">All types</option></select>
+    </section>
+
+    <section>
+      <h2>Fix first: longest outages</h2>
+      <div class="list" id="outageList"></div>
+    </section>
+
+    <section class="row" style="justify-content:flex-start;flex-wrap:wrap">
+      <button class="btn small" id="csvBtn">⇩ Export CSV</button>
+      <button class="btn small" id="resetBtn">↺ Reset demo data</button>
+    </section>
+
+    <div class="foot">
+      Demo data is shown for illustration. Reports you add are saved in this browser.
+      Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.
+    </div>
+  </aside>
+
+  <div class="mapwrap">
+    <div id="map" role="application" aria-label="Map of water points"></div>
+    <div class="hint" id="hint">Tap the map where the water point is · <u id="cancelAdd" style="cursor:pointer">cancel</u></div>
+  </div>
+</main>
+
+<dialog id="addDlg">
+  <form class="dlg" method="dialog" id="addForm">
+    <h3>Add a water point</h3>
+    <label class="f">Name or landmark<input name="name" required maxlength="60" placeholder="e.g. Borehole by the market"></label>
+    <label class="f">Type<select name="type" id="addType"></select></label>
+    <label class="f">Current status<select name="status" id="addStatus"></select></label>
+    <label class="f">Roughly how many people use it?<input name="pop" type="number" min="0" max="100000" value="200"></label>
+    <label class="f">Note (optional)<textarea name="note" maxlength="200" placeholder="What did you see?"></textarea></label>
+    <div class="row">
+      <button class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok">Save point</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="aboutDlg">
+  <div class="dlg">
+    <h3>Why TapTrack?</h3>
+    <p>Around 2 billion people still lack safely managed drinking water (WHO/UNICEF JMP). Many communities do have wells and taps, but they break down and stay broken for months, because nobody responsible knows which ones are down or for how long.</p>
+    <p>TapTrack lets anyone with a phone report a water point as <b>working</b>, <b>broken</b> or <b>unsafe</b>. Each report is added to the point's history, so the map shows what is down right now and which outages have lasted longest. Repair crews, NGOs and local councils can then decide what to fix first, and export the data as CSV.</p>
+    <p><b>UN SDG 6, target 6.1:</b> universal and equitable access to safe and affordable drinking water for all. Also supports SDG 11 (sustainable communities).</p>
+    <div class="row"><button class="btn primary" onclick="this.closest('dialog').close()">Got it</button></div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO" crossorigin="anonymous"></script>
+<script>
+(() => {
+const STATUS = {
+  working:{label:'Working', color:'var(--ok)', hex:'#15803d'},
+  broken: {label:'Broken',  color:'var(--bad)', hex:'#dc2626'},
+  unsafe: {label:'Unsafe to drink', color:'var(--warn)', hex:'#d97706'},
+  unknown:{label:'Not checked', color:'var(--unk)', hex:'#64748b'}
+};
+const TYPES = ['Hand pump well','Borehole','Public tap','Water kiosk','Drinking fountain','Spring','Rainwater tank'];
+const KEY = 'taptrack.v1';
+const DAY = 864e5;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------- demo data (deterministic) ----------
+function rng(seed){ return () => (seed = (seed * 16807) % 2147483647, (seed - 1) / 2147483646); }
+function seedData(){
+  const r = rng(42), now = Date.now(), pts = [];
+  const areas = [
+    {c:[-1.2921,36.8219], n:16, names:['Kibera','Mathare','Kawangware','Githurai','Kayole','Mukuru','Dandora','Huruma']},
+    {c:[23.8103,90.4125], n:8, names:['Mirpur','Korail','Uttara','Mohammadpur','Jatrabari']},
+    {c:[-12.0464,-77.0428], n:7, names:['Comas','Villa El Salvador','San Juan','Ate','Carabayllo']},
+    {c:[30.2672,-97.7431], n:6, names:['Zilker','East Cesar Chavez','Mueller','Riverside','Hyde Park']}
+  ];
+  const notes = {
+    broken:['Handle snapped, no water since','Pump runs dry by noon','Pipe leaking, pressure gone','Kiosk closed, meter broken'],
+    unsafe:['Water looks cloudy after rain','Smells of sewage','Latrine built too close','Orange colour, possible iron']
+  };
+  let id = 1;
+  for (const a of areas){
+    for (let i=0;i<a.n;i++){
+      const type = a.c[0] > 29 ? (r()<.7?'Drinking fountain':'Public tap') : TYPES[Math.floor(r()*6)];
+      const roll = r();
+      const status = roll < .55 ? 'working' : roll < .8 ? 'broken' : roll < .93 ? 'unsafe' : 'unknown';
+      const since = now - Math.floor(r()*120 + 1) * DAY;
+      const hist = [];
+      const created = since - Math.floor(r()*200 + 20) * DAY;
+      hist.push({s:'working', at:created, note:'Point added'});
+      if (status !== 'working' && status !== 'unknown') hist.push({s:status, at:since, note:notes[status][Math.floor(r()*4)]});
+      if (status === 'working' && r()<.5){ hist.push({s:'broken', at:since - 30*DAY, note:'Not pumping'}); hist.push({s:'working', at:since, note:'Repaired by community committee'}); }
+      if (status === 'working' && r()<.6) hist.push({s:'working', at:now - Math.floor(r()*14)*DAY, note:'Checked, flowing fine'});
+      if (status === 'unknown') hist[0] = {s:'unknown', at:created, note:'Point added, not yet checked'};
+      pts.push({
+        id:id++, name:`${type} · ${a.names[i % a.names.length]}`, type,
+        lat:a.c[0] + (r()-.5)*(a.c[0]>29?.06:.12), lng:a.c[1] + (r()-.5)*(a.c[0]>29?.06:.12),
+        pop: type==='Drinking fountain' ? Math.round(r()*80+20) : Math.round(r()*900+100),
+        hist: hist.sort((x,y)=>x.at-y.at)
+      });
+    }
+  }
+  return pts;
+}
+
+function load(){ try { const d = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(d) && d.length) return d; } catch(e){} return seedData(); }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(points)); } catch(e){} }
+
+let points = load();
+const statusOf = p => p.hist[p.hist.length-1].s;
+const lastAt = p => p.hist[p.hist.length-1].at;
+function downSince(p){ // start of current non-working streak
+  const s = statusOf(p); if (s === 'working' || s === 'unknown') return null;
+  let t = lastAt(p);
+  for (let i=p.hist.length-1;i>=0;i--){ if (p.hist[i].s==='working'||p.hist[i].s==='unknown') break; t = p.hist[i].at; }
+  return t;
+}
+function ago(t){
+  const d = Math.floor((Date.now()-t)/DAY);
+  if (d <= 0) return 'today'; if (d === 1) return 'yesterday';
+  if (d < 60) return d + ' days ago'; return Math.round(d/30) + ' months ago';
+}
+
+// ---------- map ----------
+const map = L.map('map', {zoomControl:true, worldCopyJump:true}).setView([-1.2921,36.8219], 12);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap'}).addTo(map);
+const layer = L.layerGroup().addTo(map);
+const markers = new Map();
+
+const filters = {status:new Set(Object.keys(STATUS)), type:''};
+const visible = p => filters.status.has(statusOf(p)) && (!filters.type || p.type === filters.type);
+
+function icon(p){
+  const s = statusOf(p), d = downSince(p);
+  const long = d && (Date.now()-d) > 30*DAY;
+  return L.divIcon({className:'', iconSize:[22,22], iconAnchor:[11,22], popupAnchor:[0,-20],
+    html:`<div class="pin ${long?'pulse':''}" style="background:${STATUS[s].hex}"></div>`});
+}
+
+function popupHtml(p){
+  const s = statusOf(p), d = downSince(p);
+  const tl = [...p.hist].reverse().map(h =>
+    `<li><span class="dot" style="background:${STATUS[h.s].hex};margin-top:4px"></span><span><b>${STATUS[h.s].label}</b>${h.note?`: ${esc(h.note)}`:''}</span><span class="when">${ago(h.at)}</span></li>`).join('');
+  return `<div class="pp" data-id="${p.id}">
+    <h3>${esc(p.name)}</h3>
+    <div class="meta">${esc(p.type)} · serves about ${Number(p.pop).toLocaleString()} people</div>
+    <span class="badge b-${s}"><span class="dot" style="background:${STATUS[s].hex}"></span>${STATUS[s].label}${d?` for ${Math.max(1,Math.floor((Date.now()-d)/DAY))} days`:''}</span>
+    <div class="report">
+      <button data-r="working">✓ Working</button>
+      <button data-r="broken">✕ Broken</button>
+      <button data-r="unsafe">⚠ Unsafe</button>
+    </div>
+    <input placeholder="Add a note (optional)" maxlength="140" class="rnote">
+    <ul class="tl">${tl}</ul>
+  </div>`;
+}
+
+function render(){
+  layer.clearLayers(); markers.clear();
+  for (const p of points){
+    if (!visible(p)) continue;
+    const m = L.marker([p.lat,p.lng], {icon:icon(p), title:p.name}).bindPopup(() => popupHtml(p), {maxWidth:300});
+    m.addTo(layer); markers.set(p.id, m);
+  }
+  renderPanel();
+}
+
+function renderPanel(){
+  const b = map.getBounds();
+  const inView = points.filter(p => visible(p) && b.contains([p.lat,p.lng]));
+  const c = {working:0,broken:0,unsafe:0,unknown:0};
+  let affected = 0;
+  for (const p of inView){ const s = statusOf(p); c[s]++; if (s==='broken'||s==='unsafe') affected += Number(p.pop)||0; }
+  const checked = c.working + c.broken + c.unsafe;
+  $('#sTotal').textContent = inView.length;
+  $('#sWorking').textContent = checked ? Math.round(c.working/checked*100) + '%' : '-';
+  $('#sDown').textContent = c.broken + c.unsafe;
+  $('#sPeople').textContent = affected.toLocaleString();
+  $('#sBar').innerHTML = inView.length ? Object.keys(c).map(k => `<span style="width:${c[k]/inView.length*100}%;background:${STATUS[k].hex}"></span>`).join('') : '';
+
+  const out = inView.filter(p => downSince(p)).sort((a,b) => downSince(a)-downSince(b)).slice(0,8);
+  $('#outageList').innerHTML = out.length ? out.map(p => {
+    const s = statusOf(p), days = Math.max(1, Math.floor((Date.now()-downSince(p))/DAY));
+    return `<button class="item" data-id="${p.id}">
+      <span class="dot" style="background:${STATUS[s].hex}"></span>
+      <span><div class="name">${esc(p.name)}</div><div class="sub">${STATUS[s].label} · ~${Number(p.pop).toLocaleString()} people</div></span>
+      <span class="days" style="color:${days>30?'var(--bad)':'var(--ink)'}">${days}d</span></button>`;
+  }).join('') : '<div class="empty">No outages in this area. Pan or zoom the map to see other places.</div>';
+}
+
+// status chips + type filter
+$('#statusChips').innerHTML = Object.entries(STATUS).map(([k,v]) =>
+  `<button class="chip" data-s="${k}" aria-pressed="true"><span class="dot" style="background:${v.hex}"></span>${v.label}</button>`).join('');
+$('#statusChips').addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  const k = b.dataset.s;
+  filters.status.has(k) ? filters.status.delete(k) : filters.status.add(k);
+  b.setAttribute('aria-pressed', filters.status.has(k)); render();
+});
+$('#typeFilter').innerHTML += TYPES.map(t => `<option>${t}</option>`).join('');
+$('#typeFilter').addEventListener('change', e => { filters.type = e.target.value; render(); });
+$('#addType').innerHTML = TYPES.map(t => `<option>${t}</option>`).join('');
+$('#addStatus').innerHTML = Object.entries(STATUS).map(([k,v]) => `<option value="${k}">${v.label}</option>`).join('');
+
+$('#outageList').addEventListener('click', e => {
+  const b = e.target.closest('.item'); if (!b) return;
+  const p = points.find(x => x.id == b.dataset.id);
+  map.flyTo([p.lat,p.lng], Math.max(map.getZoom(), 15), {duration:.6});
+  map.once('moveend', () => markers.get(p.id)?.openPopup());
+});
+map.on('moveend', renderPanel);
+
+// reporting from popup
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('.pp button[data-r]'); if (!b) return;
+  const el = b.closest('.pp');
+  const p = points.find(x => x.id == el.dataset.id); if (!p) return;
+  const note = el.querySelector('.rnote').value.trim();
+  p.hist.push({s:b.dataset.r, at:Date.now(), note: note || (b.dataset.r==='working'?'Checked, flowing fine':'')});
+  save(); toast(`Thanks! Marked as ${STATUS[b.dataset.r].label.toLowerCase()}.`);
+  if (!visible(p)) { map.closePopup(); render(); return; }
+  const m = markers.get(p.id);
+  if (m){ m.setIcon(icon(p)); m.setPopupContent(popupHtml(p)); if (!m.isPopupOpen()) m.openPopup(); }
+  renderPanel();
+});
+
+// adding points
+let adding = false, pending = null;
+function setAdding(on){
+  adding = on; $('#hint').style.display = on ? 'block' : 'none';
+  $('#addBtn').classList.toggle('active', on);
+  map.getContainer().style.cursor = on ? 'crosshair' : '';
+}
+$('#addBtn').onclick = () => setAdding(!adding);
+$('#cancelAdd').onclick = () => setAdding(false);
+map.on('click', e => { if (!adding) return; pending = e.latlng; setAdding(false); $('#addForm').reset(); $('#addDlg').showModal(); });
+$('#addDlg').addEventListener('close', () => {
+  if ($('#addDlg').returnValue !== 'ok' || !pending) return;
+  const f = new FormData($('#addForm'));
+  const p = {id: Math.max(0,...points.map(x=>x.id)) + 1, name: f.get('name').trim() || 'Water point', type: f.get('type'),
+    lat: pending.lat, lng: pending.lng, pop: Math.max(0, Number(f.get('pop'))||0),
+    hist:[{s:f.get('status'), at:Date.now(), note: f.get('note').trim() || 'Point added'}]};
+  points.push(p); save(); pending = null;
+  filters.status.add(p.hist[0].s); document.querySelector(`.chip[data-s="${p.hist[0].s}"]`).setAttribute('aria-pressed','true');
+  render(); markers.get(p.id)?.openPopup(); toast('Water point added.');
+});
+
+// misc
+$('#aboutBtn').onclick = () => $('#aboutDlg').showModal();
+$('#locateBtn').onclick = () => {
+  if (!navigator.geolocation) return toast('Location is not available in this browser.');
+  navigator.geolocation.getCurrentPosition(
+    pos => map.flyTo([pos.coords.latitude, pos.coords.longitude], 14),
+    () => toast('Could not get your location.'), {timeout:8000});
+};
+$('#resetBtn').onclick = () => {
+  if (!confirm('Replace all points with the demo data? Reports you added will be removed.')) return;
+  try { localStorage.removeItem(KEY); } catch(e){}
+  points = seedData(); render(); toast('Demo data restored.');
+};
+$('#csvBtn').onclick = () => {
+  const rows = [['id','name','type','lat','lng','status','status_since','days_down','people_served','last_note']];
+  for (const p of points){
+    const d = downSince(p), last = p.hist[p.hist.length-1];
+    rows.push([p.id,p.name,p.type,p.lat.toFixed(5),p.lng.toFixed(5),statusOf(p),new Date(d||last.at).toISOString().slice(0,10),
+      d?Math.floor((Date.now()-d)/DAY):0,p.pop,last.note||'']);
+  }
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download = 'taptrack-water-points.csv'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+let tt;
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(()=>t.classList.remove('show'), 2400); }
+
+render();
+})();
+</script>
+</body>
+</html>
