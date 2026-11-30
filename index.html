@@ -346,7 +346,7 @@ const STATUS = {
   working:{label:'Working', hex:'#009e73'},
   broken: {label:'Broken', hex:'#d55e00'},
   unsafe: {label:'Unsafe to drink', hex:'#7b52ab'},
-  unknown:{label:'Unknown', hex:'#8a97a1'}
+  unknown:{label:'Unknown', hex:'#5b6b78'}
 };
 const ORDER = ['working','broken','unsafe','unknown'];
 const VOTE_KEYS = ['working','broken','unsafe'];
@@ -501,12 +501,12 @@ const label = (id, layer, filter, minzoom, maxzoom, size, font, extra={}) => ({i
   layout:{'text-field':NAME, 'text-font':font, 'text-size':size, 'text-max-width':8, 'text-padding':3, ...extra}, paint:{}});
 const STREET_ONLY = new Set(['v-bg','v-landcover','v-park','v-water-fill','v-building','v-road-minor-case','v-road-major-case']);
 const VECTOR_LAYERS = [
-  {id:'v-bg', type:'background', paint:{'background-color':'#f5f5f3'}},
+  {id:'v-bg', type:'background', paint:{'background-color':'#f2f2f0'}},
   {id:'v-landcover', type:'fill', source:'omt', 'source-layer':'landcover', filter:['match', ['get','class'], ['wood','grass','farmland'], true, false],
-    paint:{'fill-color':['match', ['get','class'], 'wood', '#d4ebcf', '#e6f0dc'], 'fill-opacity':.7}},
-  {id:'v-park', type:'fill', source:'omt', 'source-layer':'park', paint:{'fill-color':'#c8e6c1', 'fill-opacity':.9}},
-  {id:'v-water-fill', type:'fill', source:'omt', 'source-layer':'water', paint:{'fill-color':'#aad3f2'}},
-  {id:'v-building', type:'fill', source:'omt', 'source-layer':'building', minzoom:14, paint:{'fill-color':'#e8eaed', 'fill-outline-color':'#dadce0'}},
+    paint:{'fill-color':['match', ['get','class'], 'wood', '#e1e8dc', '#e9ede4'], 'fill-opacity':.6}},
+  {id:'v-park', type:'fill', source:'omt', 'source-layer':'park', paint:{'fill-color':'#dfe8da', 'fill-opacity':.9}},
+  {id:'v-water-fill', type:'fill', source:'omt', 'source-layer':'water', paint:{'fill-color':'#cfdde7'}},
+  {id:'v-building', type:'fill', source:'omt', 'source-layer':'building', minzoom:14, paint:{'fill-color':'#e9e9e7', 'fill-outline-color':'#e0e0de'}},
   {id:'v-border-state', type:'line', source:'omt', 'source-layer':'boundary', minzoom:4, filter:['all', ['==', ['get','admin_level'], 4], ['!=', ['get','maritime'], 1]],
     paint:{'line-width':zi(4, .5, 10, 1.2), 'line-dasharray':[3, 2]}},
   {id:'v-border-country', type:'line', source:'omt', 'source-layer':'boundary', filter:['all', ['==', ['get','admin_level'], 2], ['!=', ['get','maritime'], 1]],
@@ -535,10 +535,12 @@ const VECTOR_LAYERS = [
 ];
 // Google-like colours per basemap. 'sat' = no vector overlay at all.
 const THEMES = {
-  hybrid: {text:'#ffffff', textMinor:'#f1f3f4', water:'#bfe3ff', halo:'rgba(0,0,0,0.78)', haloW:1.4,
-    border:'rgba(255,255,255,0.85)', state:'rgba(255,255,255,0.55)', major:'#f6d36b', majorOp:.6, minor:'#ffffff', minorOp:.22, minorScale:.45, caseOp:0, building:false},
-  street: {text:'#3c4043', textMinor:'#5f6368', water:'#3f7dbf', halo:'#ffffff', haloW:1.6,
-    border:'#9aa0a6', state:'#bdc1c6', major:'#fde293', majorOp:1, minor:'#ffffff', minorOp:1, minorScale:1, caseOp:1, building:true}
+  hybrid: {text:'#dfe3e6', textMinor:'#c4cacf', water:'#9fb6c6', halo:'rgba(0,0,0,0.55)', haloW:1, textOp:.82, minorTextOp:.7,
+    border:'rgba(255,255,255,0.45)', state:'rgba(255,255,255,0.25)', borderW:.75, major:'#cbb98a', majorOp:.32, minor:'#ffffff', minorOp:.12, minorScale:.4,
+    caseColor:'#000', caseOp:0, building:false},
+  street: {text:'#70757a', textMinor:'#8d9296', water:'#7f9db3', halo:'#ffffff', haloW:1.4, textOp:1, minorTextOp:1,
+    border:'#b9bdc1', state:'#d3d6d9', borderW:1, major:'#ece4cc', majorOp:1, minor:'#ffffff', minorOp:1, minorScale:1,
+    caseColor:'#e2e4e6', caseOp:1, building:true}
 };
 function applyTheme(mode){
   if (!map.isStyleLoaded()) { map.once('load', () => applyTheme(mode)); return; }
@@ -548,12 +550,15 @@ function applyTheme(mode){
   if (mode === 'sat') return;
   const t = THEMES[mode], P = (id, k, v) => map.setPaintProperty(id, k, v);
   P('v-border-country', 'line-color', t.border); P('v-border-state', 'line-color', t.state);
+  P('v-border-country', 'line-width', zi(1, .5 * t.borderW, 5, 1 * t.borderW, 12, 1.8 * t.borderW));
+  // satellite imagery is desaturated and dimmed slightly so the coloured points stand out
+  for (const id of ['sat','satHi']) { P(id, 'raster-saturation', mode === 'street' ? 0 : -.45); P(id, 'raster-brightness-max', mode === 'street' ? 1 : .78); P(id, 'raster-contrast', mode === 'street' ? 0 : -.08); }
   P('v-road-major', 'line-color', t.major); P('v-road-major', 'line-opacity', t.majorOp);
   P('v-road-minor', 'line-color', t.minor); P('v-road-minor', 'line-opacity', t.minorOp);
   P('v-road-minor', 'line-width', zi(11, .5 * t.minorScale, 13, 1.5 * t.minorScale, 16, 7 * t.minorScale, 19, 22 * t.minorScale));
-  P('v-road-major-case', 'line-color', '#e9bc62'); P('v-road-minor-case', 'line-color', '#dadce0');
-  for (const id of ['v-country','v-city','v-town']) { P(id, 'text-color', t.text); P(id, 'text-halo-color', t.halo); P(id, 'text-halo-width', t.haloW); P(id, 'text-halo-blur', .3); }
-  for (const id of ['v-state','v-village','v-neighbourhood','v-road-name']) { P(id, 'text-color', t.textMinor); P(id, 'text-halo-color', t.halo); P(id, 'text-halo-width', t.haloW); P(id, 'text-halo-blur', .3); }
+  P('v-road-major-case', 'line-color', '#ddd3b6'); P('v-road-minor-case', 'line-color', t.caseColor);
+  for (const id of ['v-country','v-city','v-town']) { P(id, 'text-color', t.text); P(id, 'text-halo-color', t.halo); P(id, 'text-halo-width', t.haloW); P(id, 'text-halo-blur', .3); P(id, 'text-opacity', t.textOp); }
+  for (const id of ['v-state','v-village','v-neighbourhood','v-road-name']) { P(id, 'text-color', t.textMinor); P(id, 'text-halo-color', t.halo); P(id, 'text-halo-width', t.haloW); P(id, 'text-halo-blur', .3); P(id, 'text-opacity', t.minorTextOp); }
   for (const id of ['v-water','v-water-line']) { P(id, 'text-color', t.water); P(id, 'text-halo-color', t.halo); P(id, 'text-halo-width', mode === 'street' ? 1.2 : 1); }
 }
 const map = new maplibregl.Map({
