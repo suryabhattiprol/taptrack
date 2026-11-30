@@ -335,7 +335,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:
           <li><b>Consensus status</b> is the class with the most votes once a point has at least 3 votes; otherwise the survey or map status is used. Ties fall back to that status.</li>
         </ul>
         <h2>Community votes in this demo</h2>
-        <p>Baseline vote counts are <b>simulated</b>: seeded random counts that loosely agree with each point's survey status (for city points, they lean towards working in high-income countries). They show how the voting layer behaves with many users. Real votes are added on top. TapTrack is built to share real votes and community-added points through a Supabase database (see <span class="mono">supabase/schema.sql</span>): visitors need no account, every write goes through validated, rate-limited database functions, and individual voters are never exposed. In this demo the shared database is not connected yet, so your votes are kept in your browser.</p>
+        <p>Baseline vote counts are <b>simulated</b>: seeded random counts that loosely agree with each point's survey status (for city points, they lean towards working in high-income countries). They show how the voting layer behaves with many users. Real votes are added on top. TapTrack is built to share real votes and community-added points through a Supabase database (see <span class="mono">supabase/schema.sql</span>): visitors need no account (each browser gets an anonymous session issued by the server, so voters cannot be forged), every write goes through validated database functions with rate limits kept in an append-only log, and individual voters are never exposed. In this demo the shared database is not connected yet, so your votes are kept in your browser.</p>
         <h2>Statistics</h2>
         <ul>
           <li><b>% functional</b> is the share of points whose consensus is working, among points with a known status. The 95% interval is a Wilson score interval.</li>
@@ -410,7 +410,7 @@ const BACKEND = {
   key: ''    // placeholder, e.g. 'sb_publishable_...' (the public key meant for browsers; never the service role key)
 };
 const REMOTE = !!(BACKEND.url && BACKEND.key);
-const LS_VOTER = 'taptrack.voter';
+const LS_SESSION = 'taptrack.session';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = n => Number(n).toLocaleString('en-US');
@@ -481,20 +481,35 @@ const votes = p => {
   const mine = myVotes[p.key]; if (mine) v[mine]++;
   return v;
 };
-let voterId = lsGet(LS_VOTER, null);
-if (!voterId) {
-  voterId = crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
-  lsSet(LS_VOTER, voterId);
+// Identity is issued by Supabase: the first time this browser votes or adds a point it signs in anonymously
+// (no email or password) and the database functions use that session's user id, so clients cannot forge voters.
+let session = lsGet(LS_SESSION, null);  // {access_token, refresh_token, expires_at}
+const authBase = () => BACKEND.url.replace(/\/$/, '') + '/auth/v1/';
+async function authPost(path, body){
+  const r = await fetch(authBase() + path, {method:'POST', headers:{apikey: BACKEND.key, 'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  if (!r.ok) throw new Error(`auth ${r.status} ${await r.text()}`);
+  return r.json();
 }
-async function api(path, body){
+async function ensureSession(){
+  if (session && session.expires_at * 1000 > Date.now() + 60000) return session;
+  let data = null;
+  if (session?.refresh_token) { try { data = await authPost('token?grant_type=refresh_token', {refresh_token: session.refresh_token}); } catch (e) { data = null; } }
+  if (!data) data = await authPost('signup', {});  // anonymous sign-in
+  session = {access_token: data.access_token, refresh_token: data.refresh_token, expires_at: data.expires_at || Math.floor(Date.now() / 1000) + (data.expires_in || 3600)};
+  lsSet(LS_SESSION, session);
+  return session;
+}
+async function api(path, body, signedIn){
+  const token = signedIn ? (await ensureSession()).access_token : BACKEND.key;
   const r = await fetch(BACKEND.url.replace(/\/$/, '') + '/rest/v1/' + path, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: {apikey: BACKEND.key, Authorization: 'Bearer ' + BACKEND.key, 'Content-Type': 'application/json'},
+    headers: {apikey: BACKEND.key, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
     body: body === undefined ? undefined : JSON.stringify(body)});
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
   const t = await r.text(); return t ? JSON.parse(t) : null;
 }
-const rpc = (fn, args = {}) => api('rpc/' + fn, args);
+const rpc = (fn, args = {}) => api('rpc/' + fn, args, true);      // signed-in calls (writes, my votes)
+const rpcPublic = (fn, args = {}) => api('rpc/' + fn, args, false); // public reads
 const vtotal = v => v.working + v.broken + v.unsafe;
 function consensus(p){
   const v = votes(p), n = vtotal(v);
@@ -787,7 +802,7 @@ document.addEventListener('click', e => {
   const refresh = () => { p.cons = consensus(p); drawMarkers(); if (popup) popup.setHTML(popupHtml(p)); renderSide(); };
   refresh();
   if (!REMOTE) { lsSet(LS_VOTES, myVotes); return; }
-  rpc('taptrack_cast_vote', {p_key: p.key, p_voter: voterId, p_vote: myVotes[p.key] || null}).catch(err => {
+  rpc('taptrack_cast_vote', {p_key: p.key, p_vote: myVotes[p.key] || null}).catch(err => {
     console.warn(err);
     if (before) myVotes[p.key] = before; else delete myVotes[p.key];
     refresh(); toast('Your vote could not be saved. Please try again.');
@@ -798,7 +813,7 @@ document.addEventListener('click', e => {
 async function syncShared(full){
   if (!REMOTE) return;
   try {
-    const [counts, mine] = await Promise.all([rpc('taptrack_vote_counts'), rpc('taptrack_my_votes', {p_voter: voterId})]);
+    const [counts, mine] = await Promise.all([rpcPublic('taptrack_vote_counts'), session ? rpc('taptrack_my_votes') : Promise.resolve([])]);
     realVotes = {}; for (const c of counts) realVotes[c.point_key] = c;
     serverMine = {}; for (const m of mine) serverMine[m.point_key] = m.vote;
     if (full) {
@@ -962,7 +977,7 @@ $('#addDlg').addEventListener('close', async () => {
   let newId = Date.now();
   if (REMOTE) {
     try {
-      newId = await rpc('taptrack_add_point', {p_voter: voterId, p_name: f.get('name').trim(), p_lat: pending.lat, p_lng: pending.lng,
+      newId = await rpc('taptrack_add_point', {p_name: f.get('name').trim(), p_lat: pending.lat, p_lng: pending.lng,
         p_source: f.get('source'), p_served: Math.max(0, Number(f.get('served')) || 0), p_status: f.get('status'),
         p_country: close ? near.country : 'Other', p_continent: close ? near.continent : 'Other', p_adm1: close ? near.adm1 : 'Unknown', p_adm2: close ? near.adm2 : 'Unknown'});
     } catch (err) { console.warn(err); toast('The water point could not be saved. Please try again.'); pending = null; return; }
@@ -1066,7 +1081,7 @@ $('#locateBtn').onclick = () => {
 $('#resetBtn').onclick = async () => {
   if (!confirm('Remove your votes and any water points you added?')) return;
   if (REMOTE) {
-    try { await rpc('taptrack_clear_mine', {p_voter: voterId}); }
+    try { await rpc('taptrack_clear_mine'); }
     catch (err) { console.warn(err); toast('Could not clear your contributions. Please try again.'); return; }
     myVotes = {};
     for (let i = pts.length - 1; i >= 0; i--) if (pts[i].db === 'user') { byKey.delete(pts[i].key); pts.splice(i, 1); }
