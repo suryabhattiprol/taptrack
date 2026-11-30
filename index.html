@@ -134,6 +134,37 @@ svg.plot .lbl{fill:var(--muted);font-family:"IBM Plex Sans",sans-serif;font-size
 .coords{position:absolute;left:12px;top:12px;z-index:800;font-family:var(--mono);font-size:11px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:var(--muted)}
 .hint{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:900;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-weight:500;display:none;box-shadow:var(--shadow);white-space:nowrap}
 .hint u{cursor:pointer}
+.nearcard{position:absolute;left:12px;top:46px;z-index:850;width:min(330px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:12px 14px;display:none;font-size:12.5px}
+.nearcard h4{margin:0 0 2px;font-size:13.5px;display:flex;align-items:center;gap:8px}
+.nearcard h4 button{margin-left:auto;border:none;background:none;color:var(--muted);font-size:16px;padding:0 2px}
+.nearcard .from{color:var(--muted);font-size:11.5px;margin-bottom:8px}
+.nearcard .verdict{border-radius:7px;padding:7px 9px;margin:8px 0;font-weight:500;font-size:12px}
+.nearcard .verdict.ok{background:color-mix(in srgb,#009e73 14%,var(--panel));color:var(--ink)}
+.nearcard .verdict.far{background:color-mix(in srgb,#d55e00 16%,var(--panel));color:var(--ink)}
+.nearcard .nr{display:grid;grid-template-columns:18px 1fr auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);cursor:pointer;width:100%;background:none;border-left:none;border-right:none;border-bottom:none;text-align:left}
+.nearcard .nr:hover{background:var(--panel-2)}
+.nearcard .nr b{font-family:var(--mono);font-weight:500;font-size:12px;text-align:right;white-space:nowrap}
+.nearcard .nr span.t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nearcard .nr small{display:block;color:var(--muted);font-size:11px}
+.nearcard .rank{width:18px;height:18px;border-radius:50%;background:#009e73;color:#fff;font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.nearcard .note{color:var(--faint);font-size:10.5px;margin-top:6px}
+.pp-actions{display:flex;gap:6px;margin-top:10px}
+.pp-actions .btn{flex:1;justify-content:center;font-size:12px;padding:6px 8px}
+.sticker{width:300px;margin:0 auto;border:2px solid #0a3552;border-radius:14px;padding:16px;text-align:center;background:#fff;color:#13212b;font-family:"IBM Plex Sans",sans-serif}
+.sticker .sb{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:17px}
+.sticker .sb img{width:28px;height:28px;border-radius:7px}
+.sticker .sb span{color:#1b8fd1}
+.sticker h3{margin:10px 0 2px;font-size:18px}
+.sticker p{margin:0;color:#5d6b75;font-size:12px}
+.sticker .qr{width:200px;height:200px;margin:12px auto 8px}
+.sticker .qr svg{width:100%;height:100%;display:block}
+.sticker .pid{font-family:"IBM Plex Mono",monospace;font-size:11px;color:#5d6b75;margin-top:6px;overflow-wrap:anywhere}
+@media print{
+  body *{visibility:hidden!important}
+  #sticker,#sticker *{visibility:visible!important}
+  #sticker{position:fixed;left:50%;top:24px;transform:translateX(-50%)}
+  dialog::backdrop{background:none}
+}
 .loading{position:absolute;inset:0;z-index:950;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 70%,transparent);font-family:var(--mono);font-size:12px;color:var(--muted)}
 .maplibregl-map{font:inherit}
 .maplibregl-popup-content{background:var(--panel);color:var(--ink);padding:0;border-radius:10px;box-shadow:var(--shadow);width:min(300px,calc(100vw - 56px))}
@@ -206,7 +237,8 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:
   </div>
   <span class="src hide-sm" id="srcBadge">loading data…</span>
   <div class="spacer"></div>
-  <button class="btn ghost sm" id="locateBtn" title="Zoom to your location">◎<span class="hide-sm">Near me</span></button>
+  <button class="btn ghost sm" id="locateBtn" title="Find the working water points nearest to you">◎<span class="hide-sm">Near me</span></button>
+  <button class="btn sm" id="nearBtn" title="Click anywhere on the map to find the nearest working water point">⌖<span class="hide-sm">Nearest water</span></button>
   <button class="btn primary" id="addBtn">+ Add<span class="hide-sm">water point</span></button>
 </header>
 
@@ -260,7 +292,8 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:
         <div id="map" role="application" aria-label="Map of water points"></div>
         <div class="legend" id="legend"></div>
         <div class="coords" id="coords">lat, lng</div>
-        <div class="hint" id="hint">Click the map where the water point is · <u id="cancelAdd">cancel</u></div>
+        <div class="hint" id="hint"><span id="hintText">Click the map where the water point is</span> · <u id="cancelAdd">cancel</u></div>
+        <div class="nearcard" id="nearCard" aria-live="polite"></div>
         <div class="loading" id="loading">Loading water point data…</div>
       </div>
     </div>
@@ -337,7 +370,20 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:
   </form>
 </dialog>
 
+<dialog id="qrDlg">
+  <div class="dlg">
+    <div class="sticker" id="sticker"></div>
+    <p style="color:var(--muted);font-size:12px;margin:0;text-align:center">Print this and stick it on the tap, well or kiosk. Anyone who scans it lands on this water point and can report whether it works, with no app or account.</p>
+    <div class="row" style="justify-content:center">
+      <button class="btn sm" id="qrCopy">Copy link</button>
+      <button class="btn primary sm" id="qrPrint">Print sticker</button>
+      <button class="btn sm" onclick="this.closest('dialog').close()">Close</button>
+    </div>
+  </div>
+</dialog>
+
 <div class="toast" id="toast"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1" crossorigin="anonymous"></script>
 
 <script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js" integrity="sha384-GfxBM9x46BaAFxtCq39Fxir8fNZ4VDnwgfi6Kzi5/F1tAFsm0amuuV8kd+Pxzuf/" crossorigin="anonymous"></script>
 <script>
@@ -635,9 +681,9 @@ function drawMarkers(){
   setPtsStyle();
 }
 map.on('mousemove', e => { $('#coords').textContent = `lat ${e.lngLat.lat.toFixed(4)}, lng ${e.lngLat.lng.toFixed(4)}`; });
-map.on('click', 'pts', e => { if (adding) return; const p = byKey.get(e.features[0].properties.k); if (p) openPoint(p); });
-map.on('mouseenter', 'pts', () => { if (!adding) map.getCanvas().style.cursor = 'pointer'; });
-map.on('mouseleave', 'pts', () => { if (!adding) map.getCanvas().style.cursor = ''; });
+map.on('click', 'pts', e => { if (adding || nearing) return; const p = byKey.get(e.features[0].properties.k); if (p) openPoint(p); });
+map.on('mouseenter', 'pts', () => { if (!adding && !nearing) map.getCanvas().style.cursor = 'pointer'; });
+map.on('mouseleave', 'pts', () => { if (!adding && !nearing) map.getCanvas().style.cursor = ''; });
 
 function renderLegend(){
   const st = ORDER.map(k => `<div><span class="sw" style="background:${STATUS[k].hex}"></span>${STATUS[k].label}</div>`).join('');
@@ -681,6 +727,10 @@ function popupHtml(p){
       <dt>People served</dt><dd>${p.served != null ? fmt(p.served) : 'not estimated'}</dd>
       <dt>Data source</dt><dd>${esc(DB[p.db].long)}${p.db === 'wpdx' ? ' · ' + esc(p.org) : ''}</dd>
     </dl>
+    <div class="pp-actions">
+      <button class="btn" data-near="${esc(p.key)}" title="Find the closest working water points to this one">⌖ Nearest working</button>
+      <button class="btn" data-qr="${esc(p.key)}" title="Printable QR sticker for this water point">▦ QR sticker</button>
+    </div>
   </div>`;
 }
 let popup = null;
@@ -818,14 +868,20 @@ function update(fit){
 }
 
 // ---------- add point ----------
-let adding = false, pending = null;
-function setAdding(on){
-  adding = on; $('#hint').style.display = on ? 'block' : 'none';
-  $('#addBtn').classList.toggle('active', on); map.getCanvas().style.cursor = on ? 'crosshair' : '';
+let adding = false, nearing = false, pending = null;
+function setMode(mode){
+  adding = mode === 'add'; nearing = mode === 'near';
+  $('#hint').style.display = mode ? 'block' : 'none';
+  $('#hintText').textContent = adding ? 'Click the map where the water point is' : 'Click anywhere to find the nearest working water';
+  $('#addBtn').classList.toggle('active', adding); $('#nearBtn').classList.toggle('active', nearing);
+  map.getCanvas().style.cursor = mode ? 'crosshair' : '';
 }
-$('#addBtn').onclick = () => { if (VIEW[tab] !== 'vMap') setTab('status'); setAdding(!adding); };
-$('#cancelAdd').onclick = () => setAdding(false);
+const setAdding = on => setMode(on ? 'add' : null);
+$('#addBtn').onclick = () => { if (VIEW[tab] !== 'vMap') setTab('status'); setMode(adding ? null : 'add'); };
+$('#nearBtn').onclick = () => { if (VIEW[tab] !== 'vMap') setTab('status'); setMode(nearing ? null : 'near'); };
+$('#cancelAdd').onclick = () => setMode(null);
 map.on('click', e => {
+  if (nearing) { setMode(null); showNearest(e.lngLat.lat, e.lngLat.lng, 'the point you clicked'); return; }
   if (!adding) return; pending = {lat:e.lngLat.lat, lng:e.lngLat.lng}; setAdding(false);
   $('#addForm').reset(); $('#addCoords').textContent = `lat ${pending.lat.toFixed(5)}, lng ${pending.lng.toFixed(5)}`;
   $('#addDlg').showModal();
@@ -848,11 +904,87 @@ $('#addDlg').addEventListener('close', () => {
   drawMarkers(); renderSide(); openPoint(p); toast('Water point added.');
 });
 
+// ---------- nearest working water ----------
+// SDG 6.1 counts drinking water as "basic" when collecting it takes 30 minutes or less round trip, queueing included
+// (WHO/UNICEF JMP). 1 km straight line is used as a simple proxy for that threshold.
+const BASIC_KM = 1;
+function haversineKm(a, b, c, d){
+  const R = 6371, r = Math.PI / 180, x = Math.sin((c - a) * r / 2), y = Math.sin((d - b) * r / 2);
+  return 2 * R * Math.asin(Math.sqrt(x * x + Math.cos(a * r) * Math.cos(c * r) * y * y));
+}
+const walkMin = km => Math.round(km / 4.5 * 60);  // walking at about 4.5 km/h
+const fmtKm = km => km < 1 ? Math.round(km * 1000) + ' m' : km < 10 ? km.toFixed(1) + ' km' : Math.round(km) + ' km';
+function showNearest(lat, lng, fromLabel, excludeKey){
+  const best = [];
+  for (const q of pts){
+    if (q.cons !== 'working' || q.key === excludeKey) continue;
+    if (Math.abs(q.lat - lat) > 8) continue;  // quick reject before the exact distance
+    const d = haversineKm(lat, lng, q.lat, q.lng);
+    if (best.length < 3 || d < best[best.length - 1].d){ best.push({q, d}); best.sort((x, y) => x.d - y.d); if (best.length > 3) best.pop(); }
+  }
+  if (VIEW[tab] !== 'vMap') setTab('status');
+  closePopup();
+  const card = $('#nearCard');
+  if (!best.length){ card.innerHTML = '<h4>No working water point found nearby <button aria-label="Close" data-nearclose>×</button></h4>'; card.style.display = 'block'; return; }
+  const d0 = best[0].d, ok = d0 <= BASIC_KM;
+  card.innerHTML = `<h4>Nearest working water <button aria-label="Close" data-nearclose>×</button></h4>
+    <div class="from">From ${esc(fromLabel)} · <span class="mono">${lat.toFixed(4)}, ${lng.toFixed(4)}</span></div>
+    <div class="verdict ${ok ? 'ok' : 'far'}">${ok
+      ? `About ${walkMin(d0 * 2)} min round trip on foot: within the 30-minute round trip that SDG 6.1 counts as basic access.`
+      : `About ${walkMin(d0 * 2)} min round trip on foot: beyond the 30-minute round trip that SDG 6.1 counts as basic access.`}</div>
+    ${best.map((b, i) => `<button class="nr" data-key="${esc(b.q.key)}"><span class="rank">${i + 1}</span>
+      <span class="t">${esc(title(b.q))}<small>${esc(place(b.q))}</small></span><b>${fmtKm(b.d)}<small>${walkMin(b.d)} min walk</small></b></button>`).join('')}
+    <div class="note">Straight-line distance to working points in TapTrack's data (a sample, not every water point). Walking time assumes 4.5 km/h.</div>`;
+  card.style.display = 'block';
+  const src = map.getSource('near');
+  if (src) src.setData({type:'FeatureCollection', features:[
+    {type:'Feature', properties:{kind:'origin'}, geometry:{type:'Point', coordinates:[lng, lat]}},
+    ...best.map((b, i) => ({type:'Feature', properties:{kind:'line', rank:i}, geometry:{type:'LineString', coordinates:[[lng, lat], [b.q.lng, b.q.lat]]}}))]});
+  let w = lng, s = lat, e = lng, n = lat;
+  for (const b of best){ w = Math.min(w, b.q.lng); e = Math.max(e, b.q.lng); s = Math.min(s, b.q.lat); n = Math.max(n, b.q.lat); }
+  const wide = map.getContainer().clientWidth > 700;
+  map.fitBounds([[w, s], [e, n]], {padding: wide ? {top:90, bottom:60, left:370, right:70} : {top:40, bottom:40, left:30, right:30}, maxZoom:16, duration:1200});
+}
+function clearNearest(){ $('#nearCard').style.display = 'none'; map.getSource('near')?.setData({type:'FeatureCollection', features:[]}); }
+mapReady.then(() => {
+  map.addSource('near', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+  map.addLayer({id:'near-line', type:'line', source:'near', filter:['==', ['get','kind'], 'line'],
+    paint:{'line-color':'#ffffff', 'line-width':['case', ['==', ['get','rank'], 0], 3, 1.6], 'line-dasharray':[2, 1.5], 'line-opacity':['case', ['==', ['get','rank'], 0], .95, .6]}}, 'pts');
+  map.addLayer({id:'near-origin', type:'circle', source:'near', filter:['==', ['get','kind'], 'origin'],
+    paint:{'circle-radius':7, 'circle-color':'#1b8fd1', 'circle-stroke-color':'#ffffff', 'circle-stroke-width':3}});
+});
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-nearclose]')) { clearNearest(); return; }
+  const nr = e.target.closest('.nearcard .nr[data-key]'); if (nr) { const q = byKey.get(nr.dataset.key); if (q) showOnMap(q); return; }
+  const nb = e.target.closest('[data-near]'); if (nb) { const q = byKey.get(nb.dataset.near); if (q) showNearest(q.lat, q.lng, title(q), q.key); return; }
+  const qb = e.target.closest('[data-qr]'); if (qb) { const q = byKey.get(qb.dataset.qr); if (q) openQr(q); }
+});
+
+// ---------- QR sticker ----------
+const pointUrl = p => location.origin + location.pathname + '?p=' + encodeURIComponent(p.key);
+let qrUrl = '';
+function openQr(p){
+  qrUrl = pointUrl(p);
+  let svg = '';
+  try { const qr = qrcode(0, 'M'); qr.addData(qrUrl); qr.make(); svg = qr.createSvgTag({cellSize:4, margin:2, scalable:true}); }
+  catch(err) { svg = '<p>QR code could not be generated.</p>'; }
+  $('#sticker').innerHTML = `<div class="sb"><img src="logo.svg" alt=""><b>Tap<span>Track</span></b></div>
+    <h3>Is this water point working?</h3>
+    <p>Scan to report: working, broken or unsafe to drink</p>
+    <div class="qr">${svg}</div>
+    <div style="font-weight:600">${esc(title(p))}</div>
+    <p>${esc(place(p))}</p>
+    <div class="pid">${DB[p.db].pre}-${esc(p.id)} · ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</div>`;
+  $('#qrDlg').showModal();
+}
+$('#qrCopy').onclick = async () => { try { await navigator.clipboard.writeText(qrUrl); toast('Link copied.'); } catch(e) { prompt('Copy this link:', qrUrl); } };
+$('#qrPrint').onclick = () => window.print();
+
 // ---------- misc ----------
 $('#locateBtn').onclick = () => {
   if (!navigator.geolocation) return toast('Location is not available in this browser.');
   if (VIEW[tab] !== 'vMap') setTab('status');
-  navigator.geolocation.getCurrentPosition(pos => map.flyTo({center:[pos.coords.longitude, pos.coords.latitude], zoom:14}),
+  navigator.geolocation.getCurrentPosition(pos => showNearest(pos.coords.latitude, pos.coords.longitude, 'your location'),
     () => toast('Could not get your location.'), {timeout:8000});
 };
 $('#resetBtn').onclick = () => {
@@ -885,7 +1017,11 @@ const start = (location.hash || '').slice(1);
 setTab(VIEW[start] ? start : 'status');
 update(false);
 $('#loading').remove();
-mapReady.then(() => { drawMarkers(); renderLegend(); });
+mapReady.then(() => {
+  drawMarkers(); renderLegend();
+  const deep = new URLSearchParams(location.search).get('p'), dp = deep && byKey.get(deep);
+  if (dp) showOnMap(dp); else if (deep) toast('That water point is no longer in the data.');
+});
 })();
 </script>
 </body>
