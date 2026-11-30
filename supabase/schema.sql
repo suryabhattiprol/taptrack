@@ -12,8 +12,17 @@
 --   * Row Level Security blocks every direct write from the website; all writes go through the SECURITY DEFINER
 --     functions below, which validate input.
 --   * Rate limits are counted in an append-only action log, so removing and re-casting a vote cannot reset them:
---     300 actions per user per day, and at most 30 vote actions per water point per hour across all users.
+--     300 actions per user per day, and at most 10 vote changes per user per water point per hour. Each user's
+--     requests are serialised with a transaction-scoped advisory lock, so parallel requests cannot race past a limit.
+--     There is deliberately no global per-point cap, so one user cannot lock a water point for everyone else.
 --   * Votes are only readable as per-point totals, so individual voters are never exposed.
+
+-- remove earlier drafts of these functions that took a client-supplied voter id (safe if they never existed)
+drop function if exists public.taptrack_cast_vote(text, uuid, text);
+drop function if exists public.taptrack_my_votes(uuid);
+drop function if exists public.taptrack_add_point(uuid, text, double precision, double precision, text, int, text, text, text, text, text);
+drop function if exists public.taptrack_clear_mine(uuid);
+drop function if exists public.taptrack_log_action(text, text, int);
 
 create table if not exists public.taptrack_votes (
   point_key  text not null check (point_key ~ '^(wpdx|osm|user):[0-9a-f-]{1,40}$'),
@@ -22,6 +31,10 @@ create table if not exists public.taptrack_votes (
   updated_at timestamptz not null default now(),
   primary key (point_key, voter)
 );
+
+-- if the table already existed from an earlier draft, make sure the strict point_key format check is in place
+alter table public.taptrack_votes drop constraint if exists taptrack_votes_point_key_check;
+alter table public.taptrack_votes add constraint taptrack_votes_point_key_check check (point_key ~ '^(wpdx|osm|user):[0-9a-f-]{1,40}$');
 
 create table if not exists public.taptrack_points (
   id         uuid primary key default gen_random_uuid(),
@@ -48,7 +61,7 @@ create table if not exists public.taptrack_actions (
   at        timestamptz not null default now()
 );
 create index if not exists taptrack_actions_voter_idx on public.taptrack_actions (voter, at);
-create index if not exists taptrack_actions_point_idx on public.taptrack_actions (point_key, at);
+create index if not exists taptrack_actions_voter_point_idx on public.taptrack_actions (voter, point_key, at);
 
 alter table public.taptrack_votes   enable row level security;
 alter table public.taptrack_points  enable row level security;
@@ -61,17 +74,21 @@ revoke all on public.taptrack_points from anon, authenticated;
 grant select (id, name, lat, lng, source, served, country, continent, adm1, adm2, created_at) on public.taptrack_points to anon, authenticated;
 revoke all on public.taptrack_votes, public.taptrack_actions from anon, authenticated;
 
--- records an action after checking the caller's limits; raises if a limit is hit
+-- records an action after checking the caller's limits; raises if a limit is hit.
+-- The advisory lock (held until the calling transaction ends) serialises each user's requests, so concurrent calls
+-- cannot all pass the count before any of them is logged.
 create or replace function public.taptrack_log_action(p_action text, p_key text, p_daily int)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare uid uuid := auth.uid();
 begin
   if uid is null then raise exception 'sign-in required'; end if;
+  perform pg_advisory_xact_lock(hashtext('taptrack:' || uid::text));
   if (select count(*) from public.taptrack_actions where voter = uid and at > now() - interval '1 day') >= p_daily then
     raise exception 'daily limit reached';
   end if;
-  if p_key is not null and (select count(*) from public.taptrack_actions where point_key = p_key and at > now() - interval '1 hour') >= 30 then
-    raise exception 'too many votes on this water point right now';
+  if p_key is not null and (select count(*) from public.taptrack_actions
+      where voter = uid and point_key = p_key and at > now() - interval '1 hour') >= 10 then
+    raise exception 'too many changes to this vote right now';
   end if;
   insert into public.taptrack_actions (voter, action, point_key) values (uid, p_action, p_key);
   return uid;
