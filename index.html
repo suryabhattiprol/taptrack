@@ -274,7 +274,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:
       <div class="stack" id="kStack" aria-hidden="true"></div>
     </section>
     <section class="sec foot">
-      Rural water points and survey status: <a href="https://www.waterpointdata.org" target="_blank" rel="noopener">WPdx+</a> (CC BY 4.0). City water points: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Community vote counts are simulated for this demo; your own votes stay in this browser.
+      Rural water points and survey status: <a href="https://www.waterpointdata.org" target="_blank" rel="noopener">WPdx+</a> (CC BY 4.0). City water points: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Baseline community vote counts are simulated for this demo. <span id="voteStore">Your own votes stay in this browser.</span>
     </section>
   </aside>
 
@@ -335,7 +335,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:
           <li><b>Consensus status</b> is the class with the most votes once a point has at least 3 votes; otherwise the survey or map status is used. Ties fall back to that status.</li>
         </ul>
         <h2>Community votes in this demo</h2>
-        <p>Vote counts shown here are <b>simulated</b>: seeded random counts that loosely agree with each point's survey status (for city points, they lean towards working in high-income countries). They show how the voting layer would behave with real users. Votes you cast are real and are added on top.</p>
+        <p>Baseline vote counts are <b>simulated</b>: seeded random counts that loosely agree with each point's survey status (for city points, they lean towards working in high-income countries). They show how the voting layer behaves with many users. Real votes are added on top. TapTrack is built to share real votes and community-added points through a Supabase database (see <span class="mono">supabase/schema.sql</span>): visitors need no account, every write goes through validated, rate-limited database functions, and individual voters are never exposed. In this demo the shared database is not connected yet, so your votes are kept in your browser.</p>
         <h2>Statistics</h2>
         <ul>
           <li><b>% functional</b> is the share of points whose consensus is working, among points with a known status. The 95% interval is a Wilson score interval.</li>
@@ -400,6 +400,17 @@ const DB = {wpdx:{label:'Survey', long:'Rural survey (WPdx+)', pre:'WPDX'}, osm:
 const CONT_BY_ISO = {BGD:'Asia', IND:'Asia', HTI:'North America', GTM:'North America'};
 const SOURCES = ['Borehole/Tubewell','Protected Shallow Well','Protected Spring','Piped Water','Public tap','Drinking fountain','Rainwater Harvesting','Other'];
 const LS_VOTES = 'taptrack.votes.v3', LS_ADDED = 'taptrack.added.v3';
+
+// ---------- shared backend (optional) ----------
+// To share votes and community-added water points between all visitors, create a Supabase project, run
+// supabase/schema.sql in its SQL editor, then fill in the project URL and its publishable key below.
+// While these are empty, TapTrack keeps each visitor's votes and added points in their own browser.
+const BACKEND = {
+  url: '',   // placeholder, e.g. 'https://<project-ref>.supabase.co'
+  key: ''    // placeholder, e.g. 'sb_publishable_...' (the public key meant for browsers; never the service role key)
+};
+const REMOTE = !!(BACKEND.url && BACKEND.key);
+const LS_VOTER = 'taptrack.voter';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = n => Number(n).toLocaleString('en-US');
@@ -426,7 +437,7 @@ const osmSeen = new Set();
 for (const o of [...(osm?.raw || []), ...(osmg?.raw || [])]) if (!osmSeen.has(o.id) && osmSeen.add(o.id)) pts.push({db:'osm', id:o.id, lat:o.lat, lng:o.lng, cat:o.cat, survey:o.note, country:o.country, iso:o.iso,
   continent:o.continent, adm1:o.city, adm2:o.district || o.city, source:o.kind, tech:'Unknown', installed:null, reported:o.checked || null,
   served:null, org:'OpenStreetMap contributors', name:o.name, tier:o.tier});
-for (const a of lsGet(LS_ADDED, [])) pts.push(a);
+if (!REMOTE) for (const a of lsGet(LS_ADDED, [])) pts.push(a);
 // English-only place names: one English name per country, and names in non-Latin scripts (OpenStreetMap often stores
 // local-language names) fall back to the English city name or source type
 const COUNTRY_EN = {'DR Congo':'Democratic Republic of the Congo', "Côte d'Ivoire":'Ivory Coast', 'Czech Republic':'Czechia', 'Republic of the Congo':'Congo'};
@@ -461,7 +472,29 @@ function simVotes(p){
 }
 let myVotes = lsGet(LS_VOTES, {});
 for (const p of pts) p.sim = simVotes(p);
-const votes = p => { const v = {...p.sim}, mine = myVotes[p.key]; if (mine) v[mine]++; return v; };
+// with a shared backend: simulated baseline + shared totals, swapping this browser's last saved vote for its current one
+let realVotes = {}, serverMine = {};
+const votes = p => {
+  const v = {...p.sim}, r = realVotes[p.key];
+  if (r) for (const k of VOTE_KEYS) v[k] += r[k] || 0;
+  const sm = serverMine[p.key]; if (sm) v[sm] = Math.max(0, v[sm] - 1);
+  const mine = myVotes[p.key]; if (mine) v[mine]++;
+  return v;
+};
+let voterId = lsGet(LS_VOTER, null);
+if (!voterId) {
+  voterId = crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+  lsSet(LS_VOTER, voterId);
+}
+async function api(path, body){
+  const r = await fetch(BACKEND.url.replace(/\/$/, '') + '/rest/v1/' + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: {apikey: BACKEND.key, Authorization: 'Bearer ' + BACKEND.key, 'Content-Type': 'application/json'},
+    body: body === undefined ? undefined : JSON.stringify(body)});
+  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+const rpc = (fn, args = {}) => api('rpc/' + fn, args);
 const vtotal = v => v.working + v.broken + v.unsafe;
 function consensus(p){
   const v = votes(p), n = vtotal(v);
@@ -748,14 +781,48 @@ document.addEventListener('click', e => {
   const b = e.target.closest('.vrow[data-vote]'); if (!b) return;
   const p = byKey.get(b.dataset.key); if (!p) return;
   const k = b.dataset.vote;
-  if (myVotes[p.key] === k) { delete myVotes[p.key]; toast('Vote removed.'); }
+  const before = myVotes[p.key];
+  if (before === k) { delete myVotes[p.key]; toast('Vote removed.'); }
   else { myVotes[p.key] = k; toast(`Thanks. You reported this point as ${STATUS[k].label.toLowerCase()}.`); }
-  lsSet(LS_VOTES, myVotes);
-  p.cons = consensus(p);
-  drawMarkers();
-  if (popup) popup.setHTML(popupHtml(p));
-  renderSide();
+  const refresh = () => { p.cons = consensus(p); drawMarkers(); if (popup) popup.setHTML(popupHtml(p)); renderSide(); };
+  refresh();
+  if (!REMOTE) { lsSet(LS_VOTES, myVotes); return; }
+  rpc('taptrack_cast_vote', {p_key: p.key, p_voter: voterId, p_vote: myVotes[p.key] || null}).catch(err => {
+    console.warn(err);
+    if (before) myVotes[p.key] = before; else delete myVotes[p.key];
+    refresh(); toast('Your vote could not be saved. Please try again.');
+  });
 });
+
+// load shared votes and community points; called at start and then every minute
+async function syncShared(full){
+  if (!REMOTE) return;
+  try {
+    const [counts, mine] = await Promise.all([rpc('taptrack_vote_counts'), rpc('taptrack_my_votes', {p_voter: voterId})]);
+    realVotes = {}; for (const c of counts) realVotes[c.point_key] = c;
+    serverMine = {}; for (const m of mine) serverMine[m.point_key] = m.vote;
+    if (full) {
+      myVotes = {...serverMine};
+      const rows = await api('taptrack_points?select=id,name,lat,lng,source,served,country,continent,adm1,adm2,created_at&order=created_at.desc&limit=5000');
+      for (const r of rows) {
+        const key = 'user:' + r.id; if (byKey.has(key)) continue;
+        const q = {db:'user', id:r.id, key, name:r.name, lat:r.lat, lng:r.lng, cat:'unknown', survey:'Community report', country:r.country || 'Other',
+          iso:'', continent:r.continent || 'Other', adm1:r.adm1 || 'Unknown', adm2:r.adm2 || 'Unknown', source:r.source, tech:'Unknown', installed:null,
+          reported:(r.created_at || '').slice(0, 10), served:r.served, org:'TapTrack community', sim:{working:0, broken:0, unsafe:0}};
+        pts.push(q); byKey.set(key, q);
+      }
+    }
+    for (const q of pts) {
+      if (q.db === 'user') { const r = realVotes[q.key]; if (r) q.cat = VOTE_KEYS.reduce((a, b) => (r[b] || 0) > (r[a] || 0) ? b : a, 'working'); }
+      q.cons = consensus(q);
+    }
+    if (VIEW[tab] === 'vMap') drawMarkers();
+    renderSide(); renderTab();
+  } catch (err) {
+    console.warn(err);
+    if (full) toast('Shared votes are unavailable right now.');
+  }
+}
 
 // ---------- sidebar ----------
 function counts(list){ const c = {working:0,broken:0,unsafe:0,unknown:0}; for (const p of list) c[p.cons]++; return c; }
@@ -886,19 +953,28 @@ map.on('click', e => {
   $('#addForm').reset(); $('#addCoords').textContent = `lat ${pending.lat.toFixed(5)}, lng ${pending.lng.toFixed(5)}`;
   $('#addDlg').showModal();
 });
-$('#addDlg').addEventListener('close', () => {
+$('#addDlg').addEventListener('close', async () => {
   if ($('#addDlg').returnValue !== 'ok' || !pending) return;
   const f = new FormData($('#addForm'));
   let near = null, best = Infinity;
   for (const q of pts){ const d = (q.lat-pending.lat)**2 + (q.lng-pending.lng)**2; if (d < best) { best = d; near = q; } }
   const close = near && Math.sqrt(best) < 1.0;
-  const p = {db:'user', id: Date.now(), name: f.get('name').trim(), lat: pending.lat, lng: pending.lng, cat: f.get('status'),
+  let newId = Date.now();
+  if (REMOTE) {
+    try {
+      newId = await rpc('taptrack_add_point', {p_voter: voterId, p_name: f.get('name').trim(), p_lat: pending.lat, p_lng: pending.lng,
+        p_source: f.get('source'), p_served: Math.max(0, Number(f.get('served')) || 0), p_status: f.get('status'),
+        p_country: close ? near.country : 'Other', p_continent: close ? near.continent : 'Other', p_adm1: close ? near.adm1 : 'Unknown', p_adm2: close ? near.adm2 : 'Unknown'});
+    } catch (err) { console.warn(err); toast('The water point could not be saved. Please try again.'); pending = null; return; }
+  }
+  const p = {db:'user', id: newId, name: f.get('name').trim(), lat: pending.lat, lng: pending.lng, cat: f.get('status'),
     survey:'Not surveyed (community report)', country: close ? near.country : 'Other', iso:'', continent: close ? near.continent : 'Other',
     adm1: close ? near.adm1 : 'Unknown', adm2: close ? near.adm2 : 'Unknown', source: f.get('source'), tech:'Unknown', installed:null,
     reported:new Date().toISOString().slice(0,10), served: Math.max(0, Number(f.get('served')) || 0), org:'TapTrack user'};
   p.key = 'user:' + p.id; p.sim = simVotes(p); myVotes[p.key] = p.cat; p.cons = consensus(p);
   pts.push(p); byKey.set(p.key, p);
-  const added = lsGet(LS_ADDED, []); const {sim, cons, ...save} = p; added.push(save); lsSet(LS_ADDED, added); lsSet(LS_VOTES, myVotes);
+  if (REMOTE) serverMine[p.key] = undefined;
+  else { const added = lsGet(LS_ADDED, []); const {sim, cons, ...save} = p; added.push(save); lsSet(LS_ADDED, added); lsSet(LS_VOTES, myVotes); }
   if (![...$('#fCountry').options].some(o => o.value === p.country)) $('#fCountry').add(new Option(p.country, p.country));
   F.status.add(p.cons); F.db.add('user'); pending = null;
   drawMarkers(); renderSide(); openPoint(p); toast('Water point added.');
@@ -987,8 +1063,15 @@ $('#locateBtn').onclick = () => {
   navigator.geolocation.getCurrentPosition(pos => showNearest(pos.coords.latitude, pos.coords.longitude, 'your location'),
     () => toast('Could not get your location.'), {timeout:8000});
 };
-$('#resetBtn').onclick = () => {
-  if (!confirm('Remove your votes and any water points you added in this browser?')) return;
+$('#resetBtn').onclick = async () => {
+  if (!confirm('Remove your votes and any water points you added?')) return;
+  if (REMOTE) {
+    try { await rpc('taptrack_clear_mine', {p_voter: voterId}); }
+    catch (err) { console.warn(err); toast('Could not clear your contributions. Please try again.'); return; }
+    myVotes = {};
+    for (let i = pts.length - 1; i >= 0; i--) if (pts[i].db === 'user') { byKey.delete(pts[i].key); pts.splice(i, 1); }
+    await syncShared(true); toast('Your votes and points were cleared.'); return;
+  }
   myVotes = {}; lsSet(LS_VOTES, {}); lsSet(LS_ADDED, []);
   for (let i = pts.length - 1; i >= 0; i--) if (pts[i].db === 'user') { byKey.delete(pts[i].key); pts.splice(i, 1); }
   for (const p of pts) p.cons = consensus(p);
@@ -1017,6 +1100,8 @@ const start = (location.hash || '').slice(1);
 setTab(VIEW[start] ? start : 'status');
 update(false);
 $('#loading').remove();
+if (REMOTE) { syncShared(true); setInterval(() => syncShared(false), 60000); }
+$('#voteStore').textContent = REMOTE ? 'Votes and added points are shared with everyone.' : 'Your own votes stay in this browser.';
 mapReady.then(() => {
   drawMarkers(); renderLegend();
   const deep = new URLSearchParams(location.search).get('p'), dp = deep && byKey.get(deep);
