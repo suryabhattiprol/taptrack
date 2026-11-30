@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css" integrity="sha384-Nq6PQ+9vJPvw7U/VfDELyrWoGQMsy0gi6QShhaSrGzkpF5KkM40csg2leky+YMTd" crossorigin="anonymous">
 <style>
 :root{
   --bg:#f3f5f7; --panel:#ffffff; --panel-2:#f7f9fa; --ink:#13212b; --muted:#5d6b75; --faint:#8a97a1; --line:#dfe4e8;
@@ -124,26 +124,25 @@ svg.plot .lbl{fill:var(--muted);font-family:"IBM Plex Sans",sans-serif;font-size
 
 /* map */
 .mapwrap{flex:1;position:relative;display:flex;min-width:0}
-#map{flex:1;background:var(--bg)}
+#map{flex:1;background:radial-gradient(circle at 50% 45%,#0d1b2a 0%,#03060a 70%)}
 .legend{position:absolute;left:12px;bottom:30px;z-index:800;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 11px;box-shadow:var(--shadow);font-size:11.5px;display:flex;flex-direction:column;gap:4px}
 .legend b{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:2px}
 .legend div{display:flex;align-items:center;gap:7px}
 .legend .sizes{display:flex;align-items:flex-end;gap:10px;margin-top:4px}
 .legend .sizes span{display:flex;flex-direction:column;align-items:center;gap:3px;font-family:var(--mono);font-size:10px;color:var(--muted)}
 .legend .sizes i{display:block;border-radius:50%;border:1.5px solid var(--muted)}
-.coords{position:absolute;left:58px;top:12px;z-index:800;font-family:var(--mono);font-size:11px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:var(--muted)}
+.coords{position:absolute;left:12px;top:12px;z-index:800;font-family:var(--mono);font-size:11px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:var(--muted)}
 .hint{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:900;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-weight:500;display:none;box-shadow:var(--shadow);white-space:nowrap}
 .hint u{cursor:pointer}
 .loading{position:absolute;inset:0;z-index:950;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 70%,transparent);font-family:var(--mono);font-size:12px;color:var(--muted)}
-.leaflet-container{font:inherit}
-.leaflet-control-scale-line{background:color-mix(in srgb,var(--panel) 85%,transparent);border-color:var(--muted);color:var(--ink);font-family:var(--mono);font-size:10.5px}
-.leaflet-bar a,.leaflet-control-layers{background:var(--panel);color:var(--ink);border-color:var(--line)}
-.leaflet-control-layers-expanded{padding:8px 12px;font-size:12.5px}
-
-/* popup */
-.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--ink);box-shadow:var(--shadow);border-radius:10px}
-.leaflet-popup-content{margin:0;width:min(300px,calc(100vw - 56px))!important}
-.leaflet-container a.leaflet-popup-close-button{color:var(--muted);top:8px;right:8px}
+.maplibregl-map{font:inherit}
+.maplibregl-popup-content{background:var(--panel);color:var(--ink);padding:0;border-radius:10px;box-shadow:var(--shadow);width:min(300px,calc(100vw - 56px))}
+.maplibregl-popup-tip{display:none}
+.maplibregl-popup-close-button{color:var(--muted);font-size:18px;right:6px;top:4px;border-radius:6px}
+.maplibregl-ctrl-scale{font-family:var(--mono);font-size:10.5px;background:rgba(255,255,255,.8)}
+.basectl{display:flex;flex-direction:column}
+.basectl button{width:auto!important;height:auto!important;padding:6px 10px!important;font-size:12px;font-weight:500;text-align:left;white-space:nowrap;color:#13212b}
+.basectl button.on{background:#0a3552;color:#fff}
 .pp{padding:14px 16px}
 .pp .eyebrow{font-family:var(--mono);font-size:10.5px;color:var(--faint);letter-spacing:.02em}
 .pp h3{margin:2px 0 1px;font-size:15px;line-height:1.25;padding-right:18px}
@@ -186,6 +185,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:
   header{gap:8px;padding:0 12px}
   .legend{display:none}
   .coords{display:none}
+  .basectl button{padding:4px 7px!important;font-size:11px}
   .page{padding:16px}
   .cards{grid-template-columns:1fr}
 }
@@ -291,7 +291,8 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:
         <h2>Data sources</h2>
         <ul>
           <li><b>Surveyed rural water points (WPdx+).</b> The Water Point Data Exchange is the largest open dataset of rural water points (CC BY 4.0). TapTrack uses a seeded sample of about 460 points per country across 19 countries, drawn from pages at random offsets across each country's records so no single survey batch dominates, plus extra points whose survey recorded a water quality problem. Each country's sampled functional rate was checked against its full WPdx rate. A second WPdx sample adds up to 40 points within 25 km of each of about 40 cities in these countries (for example Lagos, Kampala, Freetown, Port-au-Prince), spread across a grid.</li>
-          <li><b>City water points (OpenStreetMap).</b> Drinking fountains, public taps, water points and wells mapped in OpenStreetMap inside cities on every inhabited continent (ODbL), found with OpenStreetMap's Nominatim search. Cities in countries with low access to safely managed water get about 30 points each; major cities in high-income countries get a smaller number. Points are spread across a grid so one neighbourhood does not dominate.</li>
+          <li><b>Population centres worldwide (OpenStreetMap + GeoNames).</b> Every city with at least 500,000 people (about 1,200 cities), plus the largest city of every other country, from GeoNames (CC BY 4.0). Each city gets a number of water points that grows with the square root of its population (8 to 70), drawn from drinking fountains, public taps, water points and wells mapped in OpenStreetMap within a radius that grows with city size, and spread across a grid so that one neighbourhood does not dominate. This puts most points where most people live while still covering every country.</li>
+          <li><b>Additional city water points (OpenStreetMap).</b> Drinking fountains, public taps, water points and wells mapped in OpenStreetMap inside cities on every inhabited continent (ODbL), found with OpenStreetMap's Nominatim search. Cities in countries with low access to safely managed water get about 30 points each; major cities in high-income countries get a smaller number. Points are spread across a grid so one neighbourhood does not dominate.</li>
           <li><b>Community reports.</b> Points and votes added by users. In this demo they are saved in the browser that made them.</li>
         </ul>
         <h2>Status classification</h2>
@@ -315,7 +316,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:
           <li>OpenStreetMap coverage is uneven: some cities have thousands of mapped fountains and others only a few.</li>
         </ul>
         <h2>Basemaps</h2>
-        <p>Street map © OpenStreetMap contributors. Satellite imagery and gray canvas © Esri and its data partners.</p>
+        <p>The map is a 3D globe rendered with MapLibre GL. Satellite imagery, roads and place labels © Esri and its data partners (Maxar, Earthstar Geographics). Street map © OpenStreetMap contributors. 3D terrain from Mapzen terrain tiles on AWS Open Data.</p>
       </div>
     </div>
   </div>
@@ -338,7 +339,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:
 
 <div class="toast" id="toast"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js" integrity="sha384-GfxBM9x46BaAFxtCq39Fxir8fNZ4VDnwgfi6Kzi5/F1tAFsm0amuuV8kd+Pxzuf/" crossorigin="anonymous"></script>
 <script>
 (async () => {
 const STATUS = {
@@ -361,7 +362,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } ca
 const getJSON = async u => { try { const r = await fetch(u); return r.ok ? await r.json() : null; } catch(e) { return null; } };
 
 // ---------- data ----------
-const [wp, wpc, osm] = await Promise.all([getJSON('data/points.json'), getJSON('data/wpdx_cities.json'), getJSON('data/osm_points.json')]);
+const [wp, wpc, osm, osmg] = await Promise.all([getJSON('data/points.json'), getJSON('data/wpdx_cities.json'), getJSON('data/osm_points.json'), getJSON('data/osm_global.json')]);
 if (!wp) { $('#loading').textContent = 'Could not load data/points.json'; return; }
 const pts = [], wpSeen = new Set();
 for (const file of [wp, wpc]) {
@@ -375,7 +376,8 @@ for (const file of [wp, wpc]) {
       installed:r[11], reported:r[12], served:r[13], org:T.org[r[14]], city: T.city ? T.city[r[15]] : null});
   }
 }
-for (const o of (osm?.raw || [])) pts.push({db:'osm', id:o.id, lat:o.lat, lng:o.lng, cat:o.cat, survey:o.note, country:o.country, iso:o.iso,
+const osmSeen = new Set();
+for (const o of [...(osm?.raw || []), ...(osmg?.raw || [])]) if (!osmSeen.has(o.id) && osmSeen.add(o.id)) pts.push({db:'osm', id:o.id, lat:o.lat, lng:o.lng, cat:o.cat, survey:o.note, country:o.country, iso:o.iso,
   continent:o.continent, adm1:o.city, adm2:o.district || o.city, source:o.kind, tech:'Unknown', installed:null, reported:o.checked || null,
   served:null, org:'OpenStreetMap contributors', name:o.name, tier:o.tier});
 for (const a of lsGet(LS_ADDED, [])) pts.push(a);
@@ -467,49 +469,100 @@ function setTab(t){
   document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === VIEW[t]));
   try { history.replaceState(null, '', '#' + t); } catch(e) {}
-  if (VIEW[t] === 'vMap') { map.invalidateSize(); drawMarkers(); renderLegend(); }
-  else map.closePopup();
+  if (VIEW[t] === 'vMap') { map.resize(); drawMarkers(); renderLegend(); }
+  else closePopup();
   renderTab();
 }
 document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) setTab(b.dataset.tab); });
 
-// ---------- map ----------
-const map = L.map('map', {preferCanvas:true, worldCopyJump:true, minZoom:2}).setView([12, 15], 2);
-const base = {
-  'Street map': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap contributors'}),
-  'Satellite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}),
-  'Light gray': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {maxZoom:16, attribution:'© Esri, HERE, Garmin, © OpenStreetMap contributors'})
-};
-base['Street map'].addTo(map);
-L.control.layers(base, null, {position:'topright'}).addTo(map);
-L.control.scale({imperial:false, position:'bottomright'}).addTo(map);
-const renderer = L.canvas({padding:.5});
-const layer = L.layerGroup().addTo(map);
-const markers = new Map();
-const rad = () => { const z = map.getZoom(); return z < 4 ? 3 : z < 7 ? 4.5 : z < 11 ? 6 : 8; };
-const impactR = p => p.served ? Math.min(34, 2.5 + Math.sqrt(p.served) * .32) : 2.5;
-function style(p){
-  if (tab === 'impact') return {renderer, radius:impactR(p), color:STATUS[p.cons].hex, weight:1, fillColor:STATUS[p.cons].hex, fillOpacity: p.served ? .38 : .15, opacity: p.served ? .9 : .4};
-  return {renderer, radius:rad(), color:'#ffffff', weight:1.2, fillColor:STATUS[p.cons].hex, fillOpacity:.92};
-}
-map.on('mousemove', e => { $('#coords').textContent = `lat ${e.latlng.lat.toFixed(4)}, lng ${e.latlng.lng.toFixed(4)}`; });
-map.on('zoomend', () => { if (tab !== 'status') return; const r = rad(); for (const m of markers.values()) m.setRadius(r); });
-
-function drawMarkers(){
-  layer.clearLayers(); markers.clear();
-  let list = pts.filter(visible);
-  if (tab === 'impact') list = list.sort((a,b) => (b.served||0) - (a.served||0));  // big circles underneath
-  for (const p of list){
-    const m = L.circleMarker([p.lat,p.lng], style(p));
-    m.on('click', () => openPoint(p));
-    m.addTo(layer); markers.set(p.key, m);
+// ---------- map (MapLibre GL: satellite imagery on a 3D globe) ----------
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const raster = (url, attribution, maxzoom=19) => ({type:'raster', tiles:[url], tileSize:256, maxzoom, attribution});
+const map = new maplibregl.Map({
+  container:'map', center:[15, 15], zoom:1.5, minZoom:0.6, maxZoom:19.5, maxPitch:80, attributionControl:{compact:true},
+  style:{version:8,
+    projection:{type:'globe'},
+    sky:{'atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,5,1,7,0]},
+    sources:{
+      sat: raster(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Imagery © Esri, Maxar, Earthstar Geographics'),
+      roads: raster(ESRI + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', 'Roads © Esri'),
+      places: raster(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', 'Labels © Esri'),
+      street: raster('https://tile.openstreetmap.org/{z}/{x}/{y}.png', '© OpenStreetMap contributors'),
+      dem: {type:'raster-dem', tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], tileSize:256, maxzoom:14, encoding:'terrarium', attribution:'Terrain: Mapzen, AWS Open Data'},
+      pts: {type:'geojson', data:{type:'FeatureCollection', features:[]}}
+    },
+    layers:[
+      {id:'sat', type:'raster', source:'sat'},
+      {id:'street', type:'raster', source:'street', layout:{visibility:'none'}},
+      {id:'roads', type:'raster', source:'roads', minzoom:10, paint:{'raster-opacity':.8}},
+      {id:'places', type:'raster', source:'places'},
+      {id:'pts', type:'circle', source:'pts'}
+    ]}
+});
+const mapReady = new Promise(r => map.on('load', r));
+map.addControl(new maplibregl.NavigationControl({visualizePitch:true}), 'top-right');
+map.addControl(new maplibregl.GlobeControl(), 'top-right');
+map.addControl(new maplibregl.ScaleControl({unit:'metric'}), 'bottom-right');
+let terrainOn = false;
+class BaseControl {
+  onAdd(){
+    const d = document.createElement('div');
+    d.className = 'maplibregl-ctrl maplibregl-ctrl-group basectl';
+    d.innerHTML = '<button data-b="hybrid" class="on" title="Satellite imagery with place names and roads">Satellite</button><button data-b="sat" title="Satellite imagery only">No labels</button><button data-b="street" title="OpenStreetMap street map">Street map</button><button data-b="3d" title="Tilt the view and show mountains in 3D">3D terrain</button>';
+    d.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.b === '3d'){
+        terrainOn = !terrainOn; b.classList.toggle('on', terrainOn);
+        map.setTerrain(terrainOn ? {source:'dem', exaggeration:1.4} : null);
+        map.easeTo({pitch: terrainOn ? 60 : 0, duration:900});
+        return;
+      }
+      d.querySelectorAll('button:not([data-b="3d"])').forEach(x => x.classList.toggle('on', x === b));
+      const m = b.dataset.b, vis = (id, on) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+      vis('sat', m !== 'street'); vis('street', m === 'street'); vis('roads', m === 'hybrid'); vis('places', m === 'hybrid');
+    });
+    return (this.el = d);
   }
+  onRemove(){ this.el.remove(); }
 }
+map.addControl(new BaseControl(), 'top-right');
+
+const radiusFor = p => p.served ? Math.min(34, 2.5 + Math.sqrt(p.served) * .32) : 2;
+const impactR = radiusFor;
+function setPtsStyle(){
+  if (!map.getLayer('pts')) return;
+  const color = ['match', ['get','c'], 'working', STATUS.working.hex, 'broken', STATUS.broken.hex, 'unsafe', STATUS.unsafe.hex, STATUS.unknown.hex];
+  const P = tab === 'impact' ? {
+    'circle-color': color,
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, ['max', 1.5, ['*', ['get','r'], .3]], 5, ['*', ['get','r'], .6], 10, ['get','r'], 16, ['*', ['get','r'], 1.6]],
+    'circle-opacity': ['case', ['>', ['get','s'], 0], .45, .2],
+    'circle-stroke-color': color, 'circle-stroke-width': 1, 'circle-stroke-opacity': .9
+  } : {
+    'circle-color': color,
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 2, 4, 3, 8, 4.5, 12, 6.5, 16, 9],
+    'circle-opacity': .95,
+    'circle-stroke-color': '#ffffff', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 1, .3, 6, 1, 12, 1.5], 'circle-stroke-opacity': .9
+  };
+  for (const [k, v] of Object.entries(P)) map.setPaintProperty('pts', k, v);
+  map.setLayoutProperty('pts', 'circle-sort-key', tab === 'impact' ? ['-', 0, ['get','r']] : 0);
+}
+function drawMarkers(){
+  const src = map.getSource('pts'); if (!src) return;
+  const features = [];
+  for (const p of pts) if (visible(p)) features.push({type:'Feature', geometry:{type:'Point', coordinates:[p.lng, p.lat]}, properties:{k:p.key, c:p.cons, r:radiusFor(p), s:p.served || 0}});
+  src.setData({type:'FeatureCollection', features});
+  setPtsStyle();
+}
+map.on('mousemove', e => { $('#coords').textContent = `lat ${e.lngLat.lat.toFixed(4)}, lng ${e.lngLat.lng.toFixed(4)}`; });
+map.on('click', 'pts', e => { if (adding) return; const p = byKey.get(e.features[0].properties.k); if (p) openPoint(p); });
+map.on('mouseenter', 'pts', () => { if (!adding) map.getCanvas().style.cursor = 'pointer'; });
+map.on('mouseleave', 'pts', () => { if (!adding) map.getCanvas().style.cursor = ''; });
+
 function renderLegend(){
   const st = ORDER.map(k => `<div><span class="sw" style="background:${STATUS[k].hex}"></span>${STATUS[k].label}</div>`).join('');
   if (tab === 'impact'){
-    const s = n => { const d = impactR({served:n})*2; return `<span><i style="width:${d}px;height:${d}px"></i>${n >= 1000 ? n/1000 + 'k' : n}</span>`; };
-    $('#legend').innerHTML = `<b>People served</b><div class="sizes">${s(100)}${s(1000)}${s(5000)}${s(10000)}</div><b style="margin-top:6px">Consensus status</b>${st}`;
+    const sz = n => { const d = impactR({served:n})*2; return `<span><i style="width:${d}px;height:${d}px"></i>${n >= 1000 ? n/1000 + 'k' : n}</span>`; };
+    $('#legend').innerHTML = `<b>People served</b><div class="sizes">${sz(100)}${sz(1000)}${sz(5000)}${sz(10000)}</div><b style="margin-top:6px">Consensus status</b>${st}`;
   } else $('#legend').innerHTML = `<b>Consensus status</b>${st}`;
 }
 
@@ -549,12 +602,14 @@ function popupHtml(p){
     </dl>
   </div>`;
 }
-const popup = L.popup({maxWidth:320, minWidth:Math.min(300, innerWidth - 56), autoPanPadding:[16,16]});
-function openPoint(p){ popup.setLatLng([p.lat,p.lng]).setContent(popupHtml(p)).openOn(map); }
+let popup = null;
+function closePopup(){ if (popup) { popup.remove(); popup = null; } }
+function openPoint(p){ closePopup(); popup = new maplibregl.Popup({maxWidth:'320px', offset:10, focusAfterOpen:false}).setLngLat([p.lng, p.lat]).setHTML(popupHtml(p)).addTo(map); }
 function showOnMap(p){
   if (VIEW[tab] !== 'vMap') setTab('status');
   if (!visible(p)) { F.status.add(p.cons); F.db.add(p.db); update(false); }
-  map.flyTo([p.lat,p.lng], Math.max(map.getZoom(), 14), {duration:.7});
+  closePopup();
+  map.flyTo({center:[p.lng, p.lat], zoom:Math.max(map.getZoom(), 16), speed:1.6, essential:true});
   map.once('moveend', () => openPoint(p));
 }
 
@@ -566,8 +621,8 @@ document.addEventListener('click', e => {
   else { myVotes[p.key] = k; toast(`Thanks. You reported this point as ${STATUS[k].label.toLowerCase()}.`); }
   lsSet(LS_VOTES, myVotes);
   p.cons = consensus(p);
-  const m = markers.get(p.key); if (m) m.setStyle(style(p));
-  popup.setContent(popupHtml(p));
+  drawMarkers();
+  if (popup) popup.setHTML(popupHtml(p));
   renderSide();
 });
 
@@ -668,14 +723,16 @@ $('#pTbl tbody').addEventListener('click', e => { const tr = e.target.closest('t
 function renderTab(){ if (tab === 'analytics') renderAnalytics(); else if (tab === 'priority') renderPriority(); }
 
 function update(fit){
-  map.closePopup();
+  closePopup();
   if (VIEW[tab] === 'vMap') drawMarkers();
   renderSide(); renderTab();
   if (fit){
     const sel = pts.filter(inLoc);
     if (!sel.length) return;
-    if (!F.cont && !F.country) map.flyTo([12, 15], 2, {duration:.6});
-    else map.flyToBounds(L.latLngBounds(sel.map(p => [p.lat,p.lng])).pad(.08), {duration:.6, maxZoom:13});
+    if (!F.cont && !F.country) { map.flyTo({center:[15, 15], zoom:1.5, pitch:0, duration:1500}); return; }
+    let a = 90, b = 180, c = -90, d = -180;
+    for (const p of sel){ a = Math.min(a, p.lat); c = Math.max(c, p.lat); b = Math.min(b, p.lng); d = Math.max(d, p.lng); }
+    map.fitBounds([[b, a], [d, c]], {padding:50, maxZoom:13, duration:1600});
   }
 }
 
@@ -683,12 +740,12 @@ function update(fit){
 let adding = false, pending = null;
 function setAdding(on){
   adding = on; $('#hint').style.display = on ? 'block' : 'none';
-  $('#addBtn').classList.toggle('active', on); map.getContainer().style.cursor = on ? 'crosshair' : '';
+  $('#addBtn').classList.toggle('active', on); map.getCanvas().style.cursor = on ? 'crosshair' : '';
 }
 $('#addBtn').onclick = () => { if (VIEW[tab] !== 'vMap') setTab('status'); setAdding(!adding); };
 $('#cancelAdd').onclick = () => setAdding(false);
 map.on('click', e => {
-  if (!adding) return; pending = e.latlng; setAdding(false);
+  if (!adding) return; pending = {lat:e.lngLat.lat, lng:e.lngLat.lng}; setAdding(false);
   $('#addForm').reset(); $('#addCoords').textContent = `lat ${pending.lat.toFixed(5)}, lng ${pending.lng.toFixed(5)}`;
   $('#addDlg').showModal();
 });
@@ -714,7 +771,7 @@ $('#addDlg').addEventListener('close', () => {
 $('#locateBtn').onclick = () => {
   if (!navigator.geolocation) return toast('Location is not available in this browser.');
   if (VIEW[tab] !== 'vMap') setTab('status');
-  navigator.geolocation.getCurrentPosition(pos => map.flyTo([pos.coords.latitude, pos.coords.longitude], 13),
+  navigator.geolocation.getCurrentPosition(pos => map.flyTo({center:[pos.coords.longitude, pos.coords.latitude], zoom:14}),
     () => toast('Could not get your location.'), {timeout:8000});
 };
 $('#resetBtn').onclick = () => {
@@ -742,10 +799,12 @@ $('#csvBtn').onclick = () => {
 let tt;
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2400); }
 
+// show the data immediately; the points are drawn onto the globe as soon as the map style has loaded
 const start = (location.hash || '').slice(1);
 setTab(VIEW[start] ? start : 'status');
 update(false);
 $('#loading').remove();
+mapReady.then(() => { drawMarkers(); renderLegend(); });
 })();
 </script>
 </body>
