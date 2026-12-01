@@ -39,6 +39,9 @@ header{display:flex;align-items:center;gap:14px;padding:0 16px;height:58px;backg
 .wordmark{font-size:18px;letter-spacing:-.02em;line-height:1.05;font-weight:700}
 .wordmark span{color:var(--brand-2);font-weight:600}
 .brand small{display:block;color:var(--muted);font-size:11.5px;font-weight:400;letter-spacing:0}
+.brand small.sdg{color:#7fc4e8;white-space:nowrap}
+.show-sm{display:none}
+@media (max-width:1240px){ .brand small.sdg .hide-sm{display:none} .brand small.sdg .show-sm{display:inline} }
 .src{font-family:var(--mono);font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:3px 8px;white-space:nowrap}
 .spacer{flex:1}
 .btn{border:1px solid var(--line);background:var(--panel);padding:7px 12px;border-radius:7px;font-weight:500;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -216,6 +219,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:
   main{flex-direction:column-reverse}
   aside{width:100%;max-height:42vh;border-right:none;border-top:1px solid var(--line)}
   .hide-sm{display:none!important}
+  .show-sm{display:inline!important}
   header{gap:8px;padding:0 12px}
   .legend{display:none}
   .coords{display:none}
@@ -236,7 +240,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:
 <header>
   <div class="brand">
     <img src="logo.svg" alt="">
-    <div><div class="wordmark">Tap<span>Track</span></div><small class="hide-sm">Community water point monitor · SDG 6.1</small></div>
+    <div><div class="wordmark">Tap<span>Track</span></div><small class="sdg" title="UN Sustainable Development Goal 6, target 6.1: by 2030, achieve universal and equitable access to safe and affordable drinking water for all"><span class="hide-sm">UN SDG 6: Clean Water and Sanitation · Target 6.1, safe drinking water for all</span><span class="show-sm">UN SDG 6 · Target 6.1</span></small></div>
   </div>
   <span class="src hide-sm" id="srcBadge">loading data…</span>
   <div class="spacer"></div>
