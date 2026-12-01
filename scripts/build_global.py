@@ -6,7 +6,8 @@ is left out. Each city gets a quota that grows with the square root of its popul
 spread over a grid inside a radius that also grows with city size. Water points (drinking fountains,
 public taps, water points, wells) come from OpenStreetMap via the Overpass API (ODbL).
 
-Usage: python3 -u scripts/build_global.py /path/to/geonames_dir
+Usage: python3 -u scripts/build_global.py /path/to/geonames_dir [min_population, default 500000]
+Re-running with a lower minimum adds the next tier of cities; cities already fetched are skipped.
 """
 import csv
 import json
@@ -34,7 +35,7 @@ KIND = {"drinking_water": "Drinking fountain", "water_point": "Water point", "wa
 lock = threading.Lock()
 
 
-def load_cities(gdir):
+def load_cities(gdir, min_pop=500_000):
     info = {}
     for line in open(Path(gdir) / "countryInfo.txt", encoding="utf-8"):
         if line.startswith("#"):
@@ -50,7 +51,7 @@ def load_cities(gdir):
     rows.sort(key=lambda c: -c["pop"])
     chosen, have_cc = [], set()
     for c in rows:
-        if c["pop"] >= 500_000:
+        if c["pop"] >= min_pop:
             chosen.append(c)
             have_cc.add(c["cc"])
     for c in rows:  # largest city of each remaining country
@@ -112,7 +113,7 @@ def spread(nodes, k, rnd, cell):
 
 
 def main():
-    cities = load_cities(sys.argv[1])
+    cities = load_cities(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 500_000)
     print(f"{len(cities)} cities, target quota {sum(quota(c['pop']) for c in cities)}", flush=True)
     state = {"raw": [], "done": []}
     if OUT.exists():
