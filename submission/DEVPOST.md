@@ -26,6 +26,10 @@ SDG 6: Clean Water and Sanitation, target 6.1 (universal and equitable access to
 
 ## About the project (description)
 
+### SDG addressed
+
+**UN Sustainable Development Goal 6: Clean Water and Sanitation**, specifically **target 6.1**: *by 2030, achieve universal and equitable access to safe and affordable drinking water for all.* Progress on this target is measured by **indicator 6.1.1**, the share of people using safely managed drinking water. TapTrack works on one cause of that gap: water points that exist but are broken or unsafe, and stay that way because no one responsible for fixing them knows.
+
 ### The problem
 
 Around 2 billion people still lack safely managed drinking water (WHO/UNICEF JMP, 2023). Often the problem is not that a community has no well or tap. It is that the one they have has broken down, and nobody responsible for fixing it knows. Studies of rural water supply in sub-Saharan Africa have estimated that about one in four hand pumps is not working at any given time (Rural Water Supply Network), and a broken pump can stay broken for months. Survey data is collected once every few years, so by the time it is published, much of it is out of date. The people who know the current state of a water point are the people who walk to it every day, but they have no simple way to tell anyone.
