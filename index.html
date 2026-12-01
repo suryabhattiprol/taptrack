@@ -174,6 +174,9 @@ svg.plot .lbl{fill:var(--muted);font-family:"IBM Plex Sans",sans-serif;font-size
 .basectl{display:flex;flex-direction:column}
 .basectl button{width:auto!important;height:auto!important;padding:6px 10px!important;font-size:12px;font-weight:500;text-align:left;white-space:nowrap;color:#13212b}
 .basectl button.on{background:#0a3552;color:#fff}
+.basectl button.lbl{border-top:1px solid #d5dbe0!important}
+.basectl button.lbl::before{content:'\2610  '}
+.basectl button.lbl.on::before{content:'\2611  '}
 .pp{padding:14px 16px}
 .pp .eyebrow{font-family:var(--mono);font-size:10.5px;color:var(--faint);letter-spacing:.02em}
 .pp h3{margin:2px 0 1px;font-size:15px;line-height:1.25;padding-right:18px}
@@ -627,7 +630,9 @@ const VECTOR_LAYERS = [
   label('v-country', 'place', ['==', ['get','class'], 'country'], 1, 8, zi(1, 9.5, 3, 12.5, 5, 15, 7, 17), REG,
     {'symbol-sort-key':['get','rank'], 'text-max-width':6, 'text-letter-spacing':.03})
 ];
-// Google-like colours per basemap. 'sat' = no vector overlay at all.
+// Google-like colours per basemap ('hybrid' = satellite with vector overlay, 'street' = all-vector map).
+// Labels (every symbol layer) can be switched off on either basemap.
+let styleReady = false, baseMode = 'hybrid', showLabels = true;
 const THEMES = {
   hybrid: {text:'#dfe3e6', textMinor:'#c4cacf', water:'#9fb6c6', halo:'rgba(0,0,0,0.55)', haloW:1, textOp:.82, minorTextOp:.7,
     border:'rgba(255,255,255,0.45)', state:'rgba(255,255,255,0.25)', borderW:.75, major:'#cbb98a', majorOp:.32, minor:'#ffffff', minorOp:.12, minorScale:.4,
@@ -636,12 +641,14 @@ const THEMES = {
     border:'#b9bdc1', state:'#d3d6d9', borderW:1, major:'#ece4cc', majorOp:1, minor:'#ffffff', minorOp:1, minorScale:1,
     caseColor:'#e2e4e6', caseOp:1, building:true}
 };
-function applyTheme(mode){
-  if (!map.isStyleLoaded()) { map.once('load', () => applyTheme(mode)); return; }
+function applyTheme(){
+  // isStyleLoaded() is false whenever tiles are still downloading, so it cannot gate this; the style itself only
+  // needs to have loaded once, and the load handler applies the current choice if a button is clicked before that
+  if (!styleReady) return;
+  const mode = baseMode;
   const vis = (id, on) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
   vis('sat', mode !== 'street'); vis('satHi', mode !== 'street');
-  for (const l of VECTOR_LAYERS) vis(l.id, mode === 'street' || (mode === 'hybrid' && !STREET_ONLY.has(l.id)));
-  if (mode === 'sat') return;
+  for (const l of VECTOR_LAYERS) vis(l.id, (mode === 'street' || !STREET_ONLY.has(l.id)) && (showLabels || l.type !== 'symbol'));
   const t = THEMES[mode], P = (id, k, v) => map.setPaintProperty(id, k, v);
   P('v-border-country', 'line-color', t.border); P('v-border-state', 'line-color', t.state);
   P('v-border-country', 'line-width', zi(1, .5 * t.borderW, 5, 1 * t.borderW, 12, 1.8 * t.borderW));
@@ -678,7 +685,7 @@ const map = new maplibregl.Map({
       {id:'pts', type:'circle', source:'pts'}
     ]}
 });
-const mapReady = new Promise(r => map.on('load', () => { applyTheme('hybrid'); r(); }));
+const mapReady = new Promise(r => map.on('load', () => { styleReady = true; applyTheme(); r(); }));
 window.ttMap = map;  // handle for debugging in the browser console
 map.touchZoomRotate.disableRotation();
 // missing detail tiles are expected in remote areas (Esri answers 404 without CORS headers, so they surface as fetch
@@ -690,11 +697,18 @@ class BaseControl {
   onAdd(){
     const d = document.createElement('div');
     d.className = 'maplibregl-ctrl maplibregl-ctrl-group basectl';
-    d.innerHTML = '<button data-b="hybrid" class="on" title="Satellite imagery with place names and roads">Satellite</button><button data-b="sat" title="Satellite imagery only">No labels</button><button data-b="street" title="Light street map with English labels">Street map</button>';
+    d.innerHTML = '<button data-b="hybrid" class="on" title="Satellite imagery">Satellite</button><button data-b="street" title="Light street map">Street map</button>'
+      + '<button data-l class="on lbl" aria-pressed="true" title="Show or hide place and road names">Labels</button>';
     d.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
-      d.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-      applyTheme(b.dataset.b);
+      if (b.hasAttribute('data-l')) {
+        showLabels = !showLabels;
+        b.classList.toggle('on', showLabels); b.setAttribute('aria-pressed', showLabels);
+      } else {
+        baseMode = b.dataset.b;
+        d.querySelectorAll('button[data-b]').forEach(x => x.classList.toggle('on', x === b));
+      }
+      applyTheme();
     });
     return (this.el = d);
   }
